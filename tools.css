@@ -1,122 +1,696 @@
-const TOOLS_LIST = [
-  { id: 'select', icon: '↖', label: 'Выбор', hint: '↖ Выбор / Двиг.: перетаскивайте фигуры или именованные вершины' },
-  { id: 'trim', icon: '✂', label: 'Усечь', hint: '✂ Усечь: нажмите на участок отрезка или прямой для обрезки до пересечений' },
-  { id: 'point', icon: '•', label: 'Точка', hint: '• Точка: поставьте именованную вершину (A, B, C...) для параметрических связей' },
-  { id: 'segment', icon: '╱', label: 'Отрезок', hint: '╱ Отрезок: укажите начальную и конечную точки' },
-  { id: 'line', icon: '⇿', label: 'Прямая', hint: '⇿ Прямая: укажите две точки, через которые пройдёт бесконечная прямая' },
-  { id: 'polyline', icon: '⌇', label: 'Полилиния', hint: '⌇ Полилиния: ставьте точки ломаной; завершите кнопкой «✔ Готово»' },
-  { id: 'rect', icon: '▭', label: 'Прямоуг.', hint: '▭ Прямоугольник: укажите два противоположных угла' },
-  { id: 'circle', icon: '◯', label: 'Окружность', hint: '◯ Окружность: укажите центр, затем точку на радиусе' },
-  { id: 'circle3', icon: '◎', label: 'Окружн. 3т', hint: '◎ Окружность по 3 точкам: последовательно укажите 3 точки' },
-  { id: 'arc3', icon: '◠', label: 'Дуга (3т)', hint: '◠ Дуга (3 т.): начальная точка → точка изгиба → конечная точка' },
-  { id: 'parallel', icon: '∥', label: 'Параллельн.', hint: '∥ Параллельная: выберите опорный отрезок/прямую, затем точку прохождения' },
-  { id: 'perpTo', icon: '⟘', label: 'Перп. к т.', hint: '⟘ Перп. к точке: выберите точку, затем опорную прямую для опускания ⊥' },
-  { id: 'perpFrom', icon: '⟙', label: 'Перп. от т.', hint: '⟙ Перп. от точки: выберите опорную прямую, затем точку восставления ⊥' },
-  { id: 'perpBisector', icon: '⊥', label: 'Ср. перп.', hint: '⊥ Срединный перпендикуляр: укажите две точки отрезка' },
-  { id: 'bisector', icon: '⦠', label: 'Биссектр.', hint: '⦠ Биссектриса: точка на 1-й стороне → вершина угла → точка на 2-й стороне' },
-  { id: 'tangent', icon: '⊘', label: 'Касательн.', hint: '⊘ Касательная: выберите окружность, затем внешнюю точку или точку на ней' },
-  { id: 'commonTangent', icon: '⚭', label: 'Общ. касат', hint: '⚭ Общая касательная: выберите первую, затем вторую окружность' },
-  { id: 'angleRay', icon: '📐', label: 'Угол (°)', hint: '📐 Угол (задать °): укажите вершину, опорное направление и угол' },
-  { id: 'leader', icon: '↗', label: 'Выноска', hint: '↗ Выноска: укажите точку острия стрелки, затем полку для подписи' },
-  { id: 'dimension', icon: '↔', label: 'Размер мм', hint: '↔ Размер (мм): укажите две точки (1 клетка = 10 мм)' },
-  { id: 'angleMark', icon: '∠', label: 'Дуга угла', hint: '∠ Угол (°): точка на 1-й стороне → вершина → точка на 2-й стороне' },
-  { id: 'tickMark', icon: '⫼', label: 'Штрихи', hint: '⫼ Равн. отрезки: нажмите на отрезок для нанесения штрихов равенства' },
-  { id: 'area', icon: '📐', label: 'Площадь', hint: '📐 Площадь/Перим.: нажимайте на отрезки замкнутого многоугольника' },
-  { id: 'text', icon: 'T', label: 'Текст', hint: 'T Текст / Символы: коснитесь листа для вставки надписи' },
-  { id: 'erase', icon: '⌫', label: 'Ластик', hint: '⌫ Ластик: коснитесь элемента для его удаления' }
-];
-
-const MATH_SYMBOLS = [
-  '△', '∠', '⌒', '⊙', '⊥', '∥', '≅', '∼', '°', '′', '″', 'π', '√', '∞', '≠', '≈',
-  'α', 'β', 'γ', 'δ', 'ε', 'θ', 'λ', 'φ', 'ω', 'Σ', 'Δ', 'Ω',
-  '₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉', '²', '³'
-];
-const Geom = {
-  dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); },
-  midpoint(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; },
-  projectPointOnLine(p, a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const len2 = dx * dx + dy * dy;
-    if (len2 < 1e-9) return { x: a.x, y: a.y, t: 0 };
-    const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
-    return { x: a.x + t * dx, y: a.y + t * dy, t };
-  },
-  distToSegment(p, a, b) {
-    const proj = this.projectPointOnLine(p, a, b);
-    const t = Math.max(0, Math.min(1, proj.t));
-    const closest = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
-    return { dist: this.dist(p, closest), point: closest, t };
-  },
-  distToLine(p, a, b) {
-    const proj = this.projectPointOnLine(p, a, b);
-    return { dist: this.dist(p, proj), point: { x: proj.x, y: proj.y } };
-  },
-  lineLineIntersection(p1, p2, p3, p4, seg1 = false, seg2 = false) {
-    const x1 = p1.x, y1 = p1.y, x2 = p2.x, y2 = p2.y;
-    const x3 = p3.x, y3 = p3.y, x4 = p4.x, y4 = p4.y;
-    const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-    if (Math.abs(denom) < 1e-9) return null;
-    const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
-    const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
-    if (seg1 && (t < -1e-6 || t > 1 + 1e-6)) return null;
-    if (seg2 && (u < -1e-6 || u > 1 + 1e-6)) return null;
-    return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1), t, u };
-  },
-  lineCircleIntersection(a, b, c, r, isSegment = false) {
-    const dx = b.x - a.x, dy = b.y - a.y, fx = a.x - c.x, fy = a.y - c.y;
-    const A = dx * dx + dy * dy, B = 2 * (fx * dx + fy * dy), C = fx * fx + fy * fy - r * r;
-    let disc = B * B - 4 * A * C;
-    if (disc < -1e-6 || A < 1e-9) return [];
-    disc = Math.max(0, disc);
-    const sqrtD = Math.sqrt(disc), pts = [];
-    for (const sign of [-1, 1]) {
-      const t = (-B + sign * sqrtD) / (2 * A);
-      if (!isSegment || (t >= -1e-6 && t <= 1 + 1e-6)) pts.push({ x: a.x + t * dx, y: a.y + t * dy });
-      if (disc === 0) break;
-    }
-    return pts;
-  },
-  circleFrom3Points(p1, p2, p3) {
-    const D = 2 * (p1.x * (p2.y - p3.y) + p2.x * (p3.y - p1.y) + p3.x * (p1.y - p2.y));
-    if (Math.abs(D) < 1e-6) return null;
-    const ux = ((p1.x * p1.x + p1.y * p1.y) * (p2.y - p3.y) +
-                (p2.x * p2.x + p2.y * p2.y) * (p3.y - p1.y) +
-                (p3.x * p3.x + p3.y * p3.y) * (p1.y - p2.y)) / D;
-    const uy = ((p1.x * p1.x + p1.y * p1.y) * (p3.x - p2.x) +
-                (p2.x * p2.x + p2.y * p2.y) * (p1.x - p3.x) +
-                (p3.x * p3.x + p3.y * p3.y) * (p2.x - p1.x)) / D;
-    const center = { x: ux, y: uy };
-    return { center, r: this.dist(center, p1) };
-  },
-  tangentsFromPoint(p, c, r) {
-    const d = this.dist(p, c);
-    if (d < r - 1e-4) return [];
-    const baseAngle = Math.atan2(p.y - c.y, p.x - c.x);
-    if (Math.abs(d - r) <= 1e-4) {
-      const perp = baseAngle + Math.PI / 2;
-      return [[p, { x: p.x + Math.cos(perp) * 100, y: p.y + Math.sin(perp) * 100 }]];
-    }
-    const alpha = Math.acos(r / d);
-    const t1 = { x: c.x + r * Math.cos(baseAngle + alpha), y: c.y + r * Math.sin(baseAngle + alpha) };
-    const t2 = { x: c.x + r * Math.cos(baseAngle - alpha), y: c.y + r * Math.sin(baseAngle - alpha) };
-    return [[p, t1], [p, t2]];
-  },
-  commonTangents(c1, r1, c2, r2, internal = false) {
-    const d = this.dist(c1, c2);
-    if (d < 1e-6) return [];
-    const base = Math.atan2(c2.y - c1.y, c2.x - c1.x);
-    const rDiff = internal ? (r1 + r2) : (r1 - r2);
-    if (Math.abs(rDiff) > d) return [];
-    const alpha = Math.acos(rDiff / d);
-    const res = [];
-    for (const s of [-1, 1]) {
-      const a1 = base + s * alpha;
-      const a2 = internal ? (a1 + Math.PI) : a1;
-      res.push([
-        { x: c1.x + r1 * Math.cos(a1), y: c1.y + r1 * Math.sin(a1) },
-        { x: c2.x + r2 * Math.cos(a2), y: c2.y + r2 * Math.sin(a2) }
-      ]);
-    }
-    return res;
-  }
+const HINTS = {
+  select: 'Коснитесь фигуры для выбора и переноса. Двойной тап по точке/углу — переименовать',
+  point: 'Коснитесь холста, чтобы поставить именованную точку (A, B, C...)',
+  line: 'Проведите пальцем от начала до конца отрезка',
+  infline: 'Проведите пальцем через 2 точки, чтобы построить прямую',
+  poly: 'Нажимайте для добавления узлов полилинии. Завершите кнопкой «✔ Готово»',
+  rect: 'Проведите пальцем от одного угла прямоугольника до противоположного',
+  circle: 'Коснитесь центра окружности и потяните палец до нужного радиуса',
+  circle3: 'Поставьте 3 точки, через которые пройдёт окружность',
+  arc: 'Поставьте 3 точки: начало, середину и конец дуги',
+  parallel: 'Коснитесь базовой линии, затем — точки, через которую пройдёт параллель',
+  perpTo: 'Коснитесь базовой линии, затем — точки восставления перпендикуляра',
+  perpFrom: 'Коснитесь внешней точки, затем — линии для опускания перпендикуляра',
+  perp: 'Коснитесь 2 точек отрезка — построится серединный перпендикуляр',
+  bisector: 'Последовательно коснитесь 3 точек угла (сторона – вершина – сторона)',
+  tangent: 'Коснитесь точки, затем — окружности для построения касательной',
+  biTangent: 'Поочерёдно коснитесь 2 окружностей для построения общих касательных',
+  fixedAngle: 'Коснитесь базовой линии, затем — вершины для построения луча под заданным углом',
+  trim: 'Коснитесь отрезка или прямой для усечения до ближайшего пересечения',
+  arrow: 'Проведите пальцем от основания выноски к острию стрелки',
+  dim: 'Проведите пальцем между двумя точками для замера длины в мм',
+  angle: 'Коснитесь 3 точек угла (сторона – вершина – сторона)',
+  eqMark: 'Коснитесь отрезка, чтобы отметить его штрихами равенства',
+  area: 'Поочерёдно нажимайте на стороны замкнутого контура для расчёта P и S',
+  text: 'Коснитесь места на чертеже, чтобы добавить надпись или спецсимвол',
+  erase: 'Коснитесь любого элемента, чтобы удалить его'
 };
+
+let ptCounter = 0;
+let buildStep = [];
+let lastTapTime = 0;
+let lastTapPt = { x: 0, y: 0 };
+
+function uid() {
+  return 's_' + Math.random().toString(36).slice(2, 9);
+}
+
+function nextPointLabel() {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const base = letters[ptCounter % 26];
+  const idx = Math.floor(ptCounter / 26);
+  ptCounter++;
+  return idx === 0 ? base : base + idx;
+}
+
+function makeShape(type, props) {
+  return {
+    id: uid(),
+    type,
+    layer: activeLayer,
+    color: curStyle.color,
+    width: curStyle.width,
+    dash: curStyle.dash,
+    fontSize: curStyle.fontSize,
+    ...props
+  };
+}
+
+
+function toggleDrawer(id) {
+  const target = document.getElementById(id);
+  const wasOpen = target.classList.contains('open');
+  closeDrawers();
+  if (!wasOpen) target.classList.add('open');
+}
+
+function closeDrawers() {
+  document.querySelectorAll('.m-drawer').forEach(d => d.classList.remove('open'));
+}
+
+function toggleAllTools() {
+  const grid = document.getElementById('all-tools-grid');
+  grid.style.display = grid.style.display === 'none' ? 'grid' : 'none';
+}
+
+function selectTool(t) {
+  curTool = t;
+  draft = null;
+  polyPts = [];
+  buildStep = [];
+  selectedIdx = -1;
+
+  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+  document.getElementById('tool-hint').textContent = HINTS[t] || '';
+  document.getElementById('angle-panel').style.display = ['angle', 'fixedAngle', 'eqMark'].includes(t) ? 'flex' : 'none';
+  document.getElementById('finish-poly-btn').style.display = 'none';
+  document.getElementById('all-tools-grid').style.display = 'none';
+  closeDrawers();
+
+  if (t !== 'area') areaSel = [];
+  render();
+}
+
+function toggleOpt(key, btn) {
+  opts[key] = !opts[key];
+  btn.classList.toggle('active', opts[key]);
+  render();
+}
+
+function toggleStamp() {
+  opts.showStamp = !opts.showStamp;
+  document.getElementById('stamp-btn').classList.toggle('active', opts.showStamp);
+  render();
+}
+
+function insAngleSym(sym) {
+  const inp = document.getElementById('ang-custom-text');
+  inp.value += sym;
+  angleCfg.customText = inp.value;
+  angleCfg.mode = 'custom';
+  document.getElementById('ang-mode').value = 'custom';
+}
+
+
+function rotateSelected() {
+  if (selectedIdx < 0) return;
+  saveState();
+  const s = shapes[selectedIdx];
+  const pts = getControlPoints(s).map(c => c.pt);
+  const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+  const cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+  const rot = p => ({ x: cx - (p.y - cy), y: cy + (p.x - cx) });
+
+  if (s.p) s.p = rot(s.p);
+  if (s.p1) s.p1 = rot(s.p1);
+  if (s.p2) s.p2 = rot(s.p2);
+  if (s.v) s.v = rot(s.v);
+  if (s.c) s.c = rot(s.c);
+  if (s.pts) s.pts = s.pts.map(rot);
+  render();
+}
+
+function mirrorSelected() {
+  if (selectedIdx < 0) return;
+  saveState();
+  const s = shapes[selectedIdx];
+  const pts = getControlPoints(s).map(c => c.pt);
+  const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+  const mir = p => ({ x: 2 * cx - p.x, y: p.y });
+
+  if (s.p) s.p = mir(s.p);
+  if (s.p1) s.p1 = mir(s.p1);
+  if (s.p2) s.p2 = mir(s.p2);
+  if (s.v) s.v = mir(s.v);
+  if (s.c) s.c = mir(s.c);
+  if (s.pts) s.pts = s.pts.map(mir);
+  render();
+}
+
+function openModal(title, initialVal, onOk) {
+  document.getElementById('modal-title').textContent = title;
+  const inp = document.getElementById('text-input');
+  inp.value = initialVal || '';
+  pendingModalAction = onOk;
+  document.getElementById('text-modal').style.display = 'flex';
+  setTimeout(() => inp.focus(), 40);
+}
+
+function insSym(sym) {
+  const inp = document.getElementById('text-input');
+  inp.value += sym;
+  inp.focus();
+}
+
+function confirmText() {
+  const val = document.getElementById('text-input').value.trim();
+  if (val && pendingModalAction) pendingModalAction(val);
+  document.getElementById('text-modal').style.display = 'none';
+  pendingModalAction = null;
+}
+
+function finishPoly() {
+  if (polyPts.length > 1) {
+    saveState();
+    shapes.push(makeShape('poly', { pts: [...polyPts] }));
+  }
+  polyPts = [];
+  document.getElementById('finish-poly-btn').style.display = 'none';
+  render();
+}
+
+
+function trimLineAt(idx, clickPt) {
+  const target = shapes[idx];
+  if (!target || target.type !== 'line') return;
+  const cuts = [];
+
+  shapes.forEach((other, j) => {
+    if (j === idx) return;
+    if (['line', 'dim', 'arrow'].includes(other.type)) {
+      const hit = lineLineIntersect(target.p1, target.p2, other.p1, other.p2, true);
+      if (hit) cuts.push(hit);
+    }
+    if (other.type === 'circle') {
+      cuts.push(...lineCircleIntersect(target.p1, target.p2, other.c, other.r));
+    }
+  });
+
+  if (!cuts.length) return;
+  const len = dist(target.p1, target.p2);
+  if (len < 1e-4) return;
+  const tClick = dist(target.p1, clickPt) / len;
+  const ts = [0, 1, ...cuts.map(p => dist(target.p1, p) / len)].sort((a, b) => a - b);
+
+  for (let i = 0; i < ts.length - 1; i++) {
+    if (tClick >= ts[i] - 0.02 && tClick <= ts[i + 1] + 0.02) {
+      saveState();
+      const pA = { x: target.p1.x + ts[i] * (target.p2.x - target.p1.x), y: target.p1.y + ts[i] * (target.p2.y - target.p1.y) };
+      const pB = { x: target.p1.x + ts[i + 1] * (target.p2.x - target.p1.x), y: target.p1.y + ts[i + 1] * (target.p2.y - target.p1.y) };
+      shapes.splice(idx, 1);
+      if (ts[i] > 0.01) shapes.push({ ...target, id: uid(), p2: pA, param: null });
+      if (ts[i + 1] < 0.99) shapes.push({ ...target, id: uid(), p1: pB, param: null });
+      render();
+      return;
+    }
+  }
+}
+
+function resetAreaSelection() {
+  areaSel = [];
+  document.getElementById('measure-box').textContent = 'Нажимайте на стороны замкнутого контура.';
+  render();
+}
+
+function updateAreaCalc() {
+  const box = document.getElementById('measure-box');
+  if (!areaSel.length) return;
+  const segs = areaSel.map(i => shapes[i]).filter(s => s && s.type === 'line');
+  let perimPx = 0;
+  segs.forEach(s => perimPx += dist(s.p1, s.p2));
+  const perimMm = (perimPx / GRID_PX * 10).toFixed(1);
+
+  if (segs.length < 3) {
+    box.innerHTML = `Выбрано сторон: <b>${segs.length}</b><br>Сумма длин: <b>${perimMm} мм</b>`;
+    return;
+  }
+
+  const ordered = [segs[0].p1, segs[0].p2];
+  const used = new Set([0]);
+  while (used.size < segs.length) {
+    const last = ordered[ordered.length - 1];
+    let found = false;
+    for (let i = 0; i < segs.length; i++) {
+      if (used.has(i)) continue;
+      if (dist(last, segs[i].p1) < 6) { ordered.push(segs[i].p2); used.add(i); found = true; break; }
+      if (dist(last, segs[i].p2) < 6) { ordered.push(segs[i].p1); used.add(i); found = true; break; }
+    }
+    if (!found) break;
+  }
+
+  const isClosed = ordered.length >= 4 && dist(ordered[0], ordered[ordered.length - 1]) < 6;
+  if (!isClosed) {
+    box.innerHTML = `Выбрано сторон: <b>${segs.length}</b><br>Периметр: <b>${perimMm} мм</b><br><i>Замкните контур для расчёта площади</i>`;
+    return;
+  }
+
+  let area2 = 0;
+  for (let i = 0; i < ordered.length - 1; i++) {
+    area2 += ordered[i].x * ordered[i + 1].y - ordered[i + 1].x * ordered[i].y;
+  }
+  const areaMm2 = (Math.abs(area2) / 2 / (GRID_PX * GRID_PX) * 100).toFixed(1);
+  box.innerHTML = `✅ <b>Контур замкнут (${segs.length} ст.)</b><br>Периметр (P): <b>${perimMm} мм</b><br>Площадь (S): <b>${areaMm2} мм²</b>`;
+}
+
+
+function getOrMakePointRef(pt) {
+  const existing = shapes.find(s => s.type === 'point' && dist(s.p, pt) < 6 / view.zoom);
+  if (existing) return existing.id;
+  const pShape = makeShape('point', { p: { x: pt.x, y: pt.y }, name: nextPointLabel() });
+  shapes.push(pShape);
+  return pShape.id;
+}
+
+function getScreenXY(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+
+function handleSingleDown(raw, pt, sx, sy) {
+  mousePos = pt;
+
+  // Проверка двойного тапа (для переименования точки, текста или угла)
+  const now = Date.now();
+  if (now - lastTapTime < 320 && Math.hypot(sx - lastTapPt.x, sy - lastTapPt.y) < 28) {
+    const hit = hitTest(raw);
+    if (hit >= 0) {
+      const s = shapes[hit];
+      if (s.type === 'point') openModal('Имя точки', s.name, v => { saveState(); s.name = v; render(); });
+      else if (s.type === 'text') openModal('Изменить текст', s.text, v => { saveState(); s.text = v; render(); });
+      else if (s.type === 'angle') openModal('Подпись угла', s.customText || s.greek, v => {
+        saveState(); s.customText = v; s.mode = 'custom'; render();
+      });
+    }
+    lastTapTime = 0;
+    return;
+  }
+  lastTapTime = now;
+  lastTapPt = { x: sx, y: sy };
+
+  if (curTool === 'select') {
+    if (selectedIdx >= 0 && shapes[selectedIdx]) {
+      const cp = getControlPoints(shapes[selectedIdx]).find(c => dist(raw, c.pt) < 18 / view.zoom);
+      if (cp) { saveState(); dragVertex = cp.key; render(); return; }
+    }
+    selectedIdx = hitTest(raw);
+    dragVertex = null;
+    if (selectedIdx >= 0) { saveState(); dragOffset = { x: raw.x, y: raw.y }; }
+    render();
+    return;
+  }
+
+  if (curTool === 'erase') {
+    const hit = hitTest(raw);
+    if (hit >= 0) { saveState(); shapes.splice(hit, 1); render(); }
+    return;
+  }
+
+  if (curTool === 'trim') {
+    const hit = hitTest(raw);
+    if (hit >= 0) trimLineAt(hit, raw);
+    return;
+  }
+
+  if (curTool === 'eqMark') {
+    const hit = hitTest(raw);
+    if (hit >= 0 && shapes[hit].type === 'line') {
+      saveState();
+      shapes.push(makeShape('eqMark', { p1: { ...shapes[hit].p1 }, p2: { ...shapes[hit].p2 }, ticks: angleCfg.arcs }));
+      render();
+    }
+    return;
+  }
+
+  if (curTool === 'area') {
+    const hit = hitTest(raw);
+    if (hit >= 0 && shapes[hit].type === 'line') {
+      const pos = areaSel.indexOf(hit);
+      pos >= 0 ? areaSel.splice(pos, 1) : areaSel.push(hit);
+      updateAreaCalc();
+      toggleDrawer('menu-drawer');
+      render();
+    }
+    return;
+  }
+
+  if (curTool === 'point') {
+    saveState();
+    shapes.push(makeShape('point', { p: pt, name: nextPointLabel() }));
+    render();
+    return;
+  }
+
+  if (curTool === 'text') {
+    openModal('Добавить надпись на чертёж', '', val => {
+      saveState();
+      shapes.push(makeShape('text', { p: pt, text: val }));
+      render();
+    });
+    return;
+  }
+
+  if (curTool === 'poly') {
+    const next = polyPts.length ? applyOrtho(polyPts[polyPts.length - 1], pt) : pt;
+    polyPts.push(next);
+    document.getElementById('finish-poly-btn').style.display = 'inline-flex';
+    render();
+    return;
+  }
+
+  handleMultiStepTools(raw, pt);
+}
+
+
+function handleMultiStepTools(raw, pt) {
+  if (['circle3', 'arc', 'bisector', 'angle'].includes(curTool)) {
+    buildStep.push(pt);
+    if (buildStep.length === 3) {
+      saveState();
+      const [p1, p2, p3] = buildStep;
+      const aId = getOrMakePointRef(p1), bId = getOrMakePointRef(p2), cId = getOrMakePointRef(p3);
+
+      if (curTool === 'circle3') {
+        const res = circleFrom3Pts(p1, p2, p3);
+        if (res) shapes.push(makeShape('circle', { c: res.c, r: res.r, param: { kind: 'circle3', aId, bId, cId } }));
+      } else if (curTool === 'arc') {
+        const res = circleFrom3Pts(p1, p2, p3);
+        if (res) {
+          const a1 = Math.atan2(p1.y - res.c.y, p1.x - res.c.x);
+          const a2 = Math.atan2(p3.y - res.c.y, p3.x - res.c.x);
+          const cross = (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x);
+          shapes.push(makeShape('arc', { c: res.c, r: res.r, a1, a2, ccw: cross < 0 }));
+        }
+      } else if (curTool === 'bisector') {
+        shapes.push(makeShape('line', {
+          p1: p2, p2: p3, dash: 'dashed',
+          param: { kind: 'bisector', aId, bId, cId, len: 180 }
+        }));
+      } else if (curTool === 'angle') {
+        shapes.push(makeShape('angle', {
+          p1, v: p2, p2: p3, ...angleCfg,
+          param: { kind: 'angle', aId, bId, cId }
+        }));
+      }
+      buildStep = [];
+      render();
+    }
+    return;
+  }
+
+  if (curTool === 'perp') {
+    buildStep.push(pt);
+    if (buildStep.length === 2) {
+      saveState();
+      const aId = getOrMakePointRef(buildStep[0]), bId = getOrMakePointRef(buildStep[1]);
+      shapes.push(makeShape('line', {
+        p1: buildStep[0], p2: buildStep[1], dash: 'center',
+        param: { kind: 'perpBisector', aId, bId, len: 150 }
+      }));
+      buildStep = [];
+      render();
+    }
+    return;
+  }
+
+  if (['parallel', 'perpTo', 'fixedAngle'].includes(curTool)) {
+    if (!buildStep.length) {
+      const hit = hitTest(raw);
+      if (hit >= 0 && shapes[hit].type === 'line') buildStep.push(shapes[hit].id);
+    } else {
+      saveState();
+      const aId = getOrMakePointRef(pt);
+      const param = curTool === 'fixedAngle'
+        ? { kind: 'fixedAngle', lineId: buildStep[0], aId, deg: angleCfg.customDeg, dir: angleCfg.dir, len: 180 }
+        : { kind: curTool, lineId: buildStep[0], aId, len: 180 };
+      shapes.push(makeShape('line', { p1: pt, p2: pt, param }));
+      buildStep = [];
+      render();
+    }
+    return;
+  }
+
+  if (curTool === 'perpFrom') {
+    if (!buildStep.length) {
+      buildStep.push(pt);
+    } else {
+      const hit = hitTest(raw);
+      if (hit >= 0 && shapes[hit].type === 'line') {
+        saveState();
+        const aId = getOrMakePointRef(buildStep[0]);
+        shapes.push(makeShape('line', {
+          p1: buildStep[0], p2: pt, dash: 'dashed',
+          param: { kind: 'perpFrom', aId, lineId: shapes[hit].id }
+        }));
+        buildStep = [];
+        render();
+      }
+    }
+    return;
+  }
+
+  if (curTool === 'tangent') {
+    if (!buildStep.length) {
+      buildStep.push(pt);
+    } else {
+      const hit = hitTest(raw);
+      if (hit >= 0 && shapes[hit].type === 'circle') {
+        saveState();
+        const aId = getOrMakePointRef(buildStep[0]);
+        [-1, 1].forEach(sign => {
+          shapes.push(makeShape('line', {
+            p1: buildStep[0], p2: pt,
+            param: { kind: 'tangent', aId, circId: shapes[hit].id, sign }
+          }));
+        });
+        buildStep = [];
+        render();
+      }
+    }
+    return;
+  }
+
+  if (curTool === 'biTangent') {
+    const hit = hitTest(raw);
+    if (hit >= 0 && shapes[hit].type === 'circle') {
+      buildStep.push(shapes[hit]);
+      if (buildStep.length === 2) {
+        saveState();
+        commonTangents(buildStep[0].c, buildStep[0].r, buildStep[1].c, buildStep[1].r)
+          .forEach(t => shapes.push(makeShape('line', { p1: t.p1, p2: t.p2 })));
+        buildStep = [];
+        render();
+      }
+    }
+    return;
+  }
+
+  if (['line', 'infline', 'rect', 'circle', 'dim', 'arrow'].includes(curTool)) {
+    draft = makeShape(curTool === 'infline' ? 'line' : curTool, { p1: pt, p2: pt, c: pt, r: 0 });
+  }
+}
+
+
+function handleSingleMove(raw, pt) {
+  mousePos = pt;
+  document.getElementById('coords-readout').textContent =
+    `X: ${Math.round(pt.x / GRID_PX * 10)} | Y: ${Math.round(pt.y / GRID_PX * 10)} | ${Math.round(view.zoom * 100)}%`;
+
+  if (curTool === 'select' && selectedIdx >= 0 && shapes[selectedIdx]) {
+    const s = shapes[selectedIdx];
+    if (dragVertex) {
+      if (dragVertex === 'p') s.p = pt;
+      if (dragVertex === 'p1') s.p1 = pt;
+      if (dragVertex === 'p2') s.p2 = pt;
+      if (dragVertex === 'v') s.v = pt;
+      if (dragVertex === 'c') s.c = pt;
+      if (dragVertex === 'r') s.r = dist(s.c, pt);
+      if (dragVertex.startsWith('poly_')) s.pts[+dragVertex.split('_')[1]] = pt;
+      render();
+      return;
+    }
+    if (dragOffset) {
+      const dx = raw.x - dragOffset.x, dy = raw.y - dragOffset.y;
+      dragOffset = { x: raw.x, y: raw.y };
+      if (s.p) { s.p.x += dx; s.p.y += dy; }
+      if (s.p1) { s.p1.x += dx; s.p1.y += dy; }
+      if (s.p2) { s.p2.x += dx; s.p2.y += dy; }
+      if (s.v) { s.v.x += dx; s.v.y += dy; }
+      if (s.c) { s.c.x += dx; s.c.y += dy; }
+      if (s.pts) s.pts.forEach(p => { p.x += dx; p.y += dy; });
+      render();
+      return;
+    }
+  }
+
+  if (draft) {
+    const end = applyOrtho(draft.p1, pt);
+    if (draft.type === 'circle') draft.r = dist(draft.c, end);
+    else if (curTool === 'infline') {
+      const ang = Math.atan2(end.y - draft.p1.y, end.x - draft.p1.x);
+      draft.p2 = { x: draft.p1.x + Math.cos(ang) * 2500, y: draft.p1.y + Math.sin(ang) * 2500 };
+    } else {
+      draft.p2 = end;
+    }
+  }
+  render();
+}
+
+function handleSingleUp() {
+  dragOffset = null;
+  dragVertex = null;
+  if (draft) {
+    const valid = draft.type === 'circle' ? draft.r > 2 : dist(draft.p1, draft.p2) > 2;
+    if (valid) {
+      if (curTool === 'infline') {
+        const ang = Math.atan2(draft.p2.y - draft.p1.y, draft.p2.x - draft.p1.x);
+        draft.p1 = { x: draft.p1.x - Math.cos(ang) * 2500, y: draft.p1.y - Math.sin(ang) * 2500 };
+      }
+      saveState();
+      shapes.push(draft);
+    }
+    draft = null;
+    render();
+  }
+}
+
+
+let pinchDist = 0;
+let pinchMid = null;
+
+function getTouchMid(t1, t2) {
+  const p1 = getScreenXY(t1.clientX, t1.clientY);
+  const p2 = getScreenXY(t2.clientX, t2.clientY);
+  return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+}
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (e.touches.length === 2) {
+    draft = null;
+    dragOffset = null;
+    dragVertex = null;
+    isPanning = true;
+    pinchDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    pinchMid = getTouchMid(e.touches[0], e.touches[1]);
+    return;
+  }
+  if (e.touches.length === 1 && !isPanning) {
+    const sxy = getScreenXY(e.touches[0].clientX, e.touches[0].clientY);
+    const raw = toWorld(sxy.x, sxy.y);
+    const pt = getSnapped(raw);
+    handleSingleDown(raw, pt, sxy.x, sxy.y);
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 2) {
+    const newDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    const newMid = getTouchMid(e.touches[0], e.touches[1]);
+
+    if (pinchDist > 0 && pinchMid) {
+      const factor = newDist / pinchDist;
+      const newZoom = Math.min(6, Math.max(0.2, view.zoom * factor));
+      view.x = newMid.x - (pinchMid.x - view.x) * (newZoom / view.zoom);
+      view.y = newMid.y - (pinchMid.y - view.y) * (newZoom / view.zoom);
+      view.zoom = newZoom;
+    }
+    pinchDist = newDist;
+    pinchMid = newMid;
+    render();
+    return;
+  }
+  if (e.touches.length === 1 && !isPanning) {
+    const sxy = getScreenXY(e.touches[0].clientX, e.touches[0].clientY);
+    const raw = toWorld(sxy.x, sxy.y);
+    const pt = getSnapped(raw);
+    handleSingleMove(raw, pt);
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  e.preventDefault();
+  if (e.touches.length === 0) {
+    isPanning = false;
+    pinchDist = 0;
+    pinchMid = null;
+    handleSingleUp();
+  }
+}, { passive: false });
+
+
+canvas.addEventListener('mousedown', e => {
+  const sxy = getScreenXY(e.clientX, e.clientY);
+  if (e.button === 1 || e.button === 2) {
+    isPanning = true;
+    panStart = { x: sxy.x - view.x, y: sxy.y - view.y };
+    return;
+  }
+  const raw = toWorld(sxy.x, sxy.y);
+  handleSingleDown(raw, getSnapped(raw), sxy.x, sxy.y);
+});
+
+canvas.addEventListener('mousemove', e => {
+  const sxy = getScreenXY(e.clientX, e.clientY);
+  if (isPanning) {
+    view.x = sxy.x - panStart.x;
+    view.y = sxy.y - panStart.y;
+    render();
+    return;
+  }
+  const raw = toWorld(sxy.x, sxy.y);
+  handleSingleMove(raw, getSnapped(raw));
+});
+
+window.addEventListener('mouseup', () => {
+  isPanning = false;
+  handleSingleUp();
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const sxy = getScreenXY(e.clientX, e.clientY);
+  const factor = e.deltaY < 0 ? 1.12 : 0.89;
+  const newZoom = Math.min(6, Math.max(0.2, view.zoom * factor));
+  view.x = sxy.x - (sxy.x - view.x) * (newZoom / view.zoom);
+  view.y = sxy.y - (sxy.y - view.y) * (newZoom / view.zoom);
+  view.zoom = newZoom;
+  render();
+}, { passive: false });
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    undo();
+  }
+  if (e.key === 'Enter' && polyPts.length) finishPoly();
+  if (e.key === 'Escape') {
+    draft = null;
+    polyPts = [];
+    buildStep = [];
+    selectedIdx = -1;
+    closeDrawers();
+    render();
+  }
+});
+
+
