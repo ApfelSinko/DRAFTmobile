@@ -1,3 +1,11 @@
+if (!Array.prototype.at) {
+  Array.prototype.at = function (n) {
+    n = Math.trunc(n) || 0;
+    if (n < 0) n += this.length;
+    return (n < 0 || n >= this.length) ? undefined : this[n];
+  };
+}
+
 window.addEventListener('error', function (e) {
   const errBox = document.createElement('div');
   errBox.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#c2593f;color:#fff;padding:8px;font-size:12px;z-index:99999;';
