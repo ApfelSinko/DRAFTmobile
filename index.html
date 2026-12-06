@@ -24,7 +24,6 @@
       <input type="number" value="16" min="8" max="72" style="width:46px" onchange="curStyle.fontSize=+this.value" title="Шрифт">
     </div>
     <div class="actions">
-      <button onclick="document.querySelector('.right-panel').classList.toggle('open')">📑 Слои</button>
       <button onclick="undo()">↩ Отмена</button>
       <button onclick="rotateSelected()">↻ 90°</button>
       <button onclick="mirrorSelected()">⇄ Зеркало</button>
@@ -39,11 +38,6 @@
   <main class="workspace">
     <div class="canvas-wrap">
       <canvas id="cad-canvas"></canvas>
-
-      <div id="mobile-draft-controls" class="draft-controls" style="display:none">
-        <button id="finish-poly-btn" class="active" style="display:none" onclick="finishPolylineMobile()">✓ Завершить</button>
-        <button onclick="cancelCurrentDraft()">✕ Сброс</button>
-      </div>
 
       <div id="angle-panel" class="angle-panel" style="display:none">
         <div class="ap-title">Параметры угла и касательной</div>
@@ -133,7 +127,7 @@
     <div class="rp-section">
       <div class="rp-head"><span>🔗 Параметрика</span></div>
       <div style="font-size:0.74rem;color:var(--muted);line-height:1.35">
-        Двойной тап по точке переименует её. При перетаскивании точки все привязанные линии и окружности пересчитываются автоматически.
+        Двойной тап по точке переименует её. При перетаскивании точки все привязанные линии пересчитываются автоматически.
       </div>
     </div>
   </aside>
@@ -149,7 +143,7 @@
     </div>
     <div class="sym-bar">
       <button onclick="insSym('α')">α</button><button onclick="insSym('β')">β</button>
-      <button onclick="insSym('γ')">γ</button><button onclick="insSym('δ')">δ</option>
+      <button onclick="insSym('γ')">γ</button><button onclick="insSym('δ')">δ</button>
       <button onclick="insSym('ε')">ε</button><button onclick="insSym('ζ')">ζ</button>
       <button onclick="insSym('η')">η</button><button onclick="insSym('θ')">θ</button>
       <button onclick="insSym('ι')">ι</button><button onclick="insSym('κ')">κ</button>
@@ -182,7 +176,7 @@
       <button class="mini" onclick="toggleOpt('ortho',this)">∟ Орто (90°)</button>
     </div>
     <span id="tool-hint">Тапни по элементу для выделения или переноса</span>
-    <span id="coords-readout" class="coords">X: 0 мм | Y: 0 мм | 100%</span>
+    <span id="coords-readout" class="coords">X: 0 мм | Y: 0 мм | Масштаб: 100%</span>
   </footer>
 
   <script src="cad.js"></script>
