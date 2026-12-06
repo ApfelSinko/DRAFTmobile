@@ -42,14 +42,14 @@ const opts = { snapGrid: true, snapObj: true, ortho: false, showStamp: false };
 const curStyle = { dash: 'solid', width: 2.5, color: '#2c302e', fontSize: 16 };
 const angleCfg = { arcs: '1', mode: 'deg', greek: 'α', customDeg: 45, dir: -1 };
 
-let layers = [
+let layers = new Array(
   { id: 'main', name: 'Основной контур', visible: true, locked: false },
   { id: 'aux', name: 'Построения', visible: true, locked: false },
   { id: 'dims', name: 'Размеры и текст', visible: true, locked: false }
-];
+);
 let activeLayerId = 'main';
-let shapes = [], history = [], selectedIdx = -1, draftShape = null, snapIndicator = null;
-let areaSubSegments = [];
+let shapes = new Array(), history = new Array(), selectedIdx = -1, draftShape = null, snapIndicator = null;
+let areaSubSegments = new Array();
 
 function autoSaveProject() {
   try {
@@ -59,7 +59,7 @@ function autoSaveProject() {
       shapes
     }));
   } catch (e) {
-    console.warn('Ошибка автосохранения в localStorage:', e);
+    console.warn('Ошибка автосохранения:', e);
   }
 }
 
@@ -72,7 +72,7 @@ function loadAutoSavedProject() {
     if (data.activeLayerId) activeLayerId = data.activeLayerId;
     if (Array.isArray(data.shapes)) shapes = data.shapes;
   } catch (e) {
-    console.warn('Не удалось восстановить проект:', e);
+    console.warn('Ошибка восстановления проекта:', e);
   }
 }
 
@@ -100,10 +100,10 @@ function getNextPointName(shapesList) {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const subDigits = '₀₁₂₃₄₅₆₇₈₉';
   const count = shapesList.filter(s => s.type === 'point').length;
-  const letter = letters[count % 26];
+  const letter = letters.charAt(count % 26);
   const cycle = Math.floor(count / 26);
   if (cycle === 0) return letter;
-  return letter + String(cycle).split('').map(d => subDigits[+d]).join('');
+  return letter + String(cycle).split('').map(d => subDigits.charAt(Number(d))).join('');
 }
 
 function renderLayersUI() {
@@ -139,7 +139,7 @@ function saveHistory() { history.push(JSON.stringify(shapes)); if (history.lengt
 function undo() {
   if (!history.length) return;
   shapes = JSON.parse(history.pop());
-  selectedIdx = -1; draftShape = null; areaSubSegments = [];
+  selectedIdx = -1; draftShape = null; areaSubSegments = new Array();
   if (typeof updatePolyBtn === 'function') updatePolyBtn();
   render(); autoSaveProject();
 }
@@ -149,7 +149,7 @@ function toggleStamp() { opts.showStamp = !opts.showStamp; document.getElementBy
 
 function clearSheet() {
   if (!shapes.length) return;
-  saveHistory(); shapes = []; selectedIdx = -1; draftShape = null; areaSubSegments = [];
+  saveHistory(); shapes = new Array(); selectedIdx = -1; draftShape = null; areaSubSegments = new Array();
   if (typeof updatePolyBtn === 'function') updatePolyBtn();
   render(); autoSaveProject();
 }
@@ -168,17 +168,20 @@ function circleFrom3Points(p1, p2, p3) {
 }
 
 function getShapeSegments(s) {
-  if (['line', 'infline', 'arrow', 'dim'].includes(s.type)) return [{ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 }];
-  if (s.type === 'rect') return [
+  if (new Array('line', 'infline', 'arrow', 'dim').includes(s.type)) return new Array({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 });
+  if (s.type === 'rect') return new Array(
     { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y1 }, { x1: s.x2, y1: s.y1, x2: s.x2, y2: s.y2 },
     { x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y2 }, { x1: s.x1, y1: s.y2, x2: s.x1, y2: s.y1 }
-  ];
-  if (s.type === 'poly' && s.pts.length > 1) {
-    const segs = [];
-    for (let i = 0; i < s.pts.length - 1; i++) segs.push({ x1: s.pts[i].x, y1: s.pts[i].y, x2: s.pts[i + 1].x, y2: s.pts[i + 1].y });
+  );
+  if (s.type === 'poly' && s.pts && s.pts.length > 1) {
+    const segs = new Array();
+    for (let i = 0; i < s.pts.length - 1; i++) {
+      const pA = s.pts.at(i), pB = s.pts.at(i + 1);
+      segs.push({ x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y });
+    }
     return segs;
   }
-  return [];
+  return new Array();
 }
 
 function intersectSegs(a, b) {
@@ -194,10 +197,10 @@ function intersectSegCircle(seg, cx, cy, r) {
   const dx = seg.x2 - seg.x1, dy = seg.y2 - seg.y1, fx = seg.x1 - cx, fy = seg.y1 - cy;
   const a = dx * dx + dy * dy, b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - r * r;
   let disc = b * b - 4 * a * c;
-  if (disc < 0 || a < 1e-6) return [];
+  if (disc < 0 || a < 1e-6) return new Array();
   disc = Math.sqrt(disc);
-  const pts = [];
-  [(-b - disc) / (2 * a), (-b + disc) / (2 * a)].forEach(t => { if (t >= -1e-5 && t <= 1 + 1e-5) pts.push({ x: seg.x1 + t * dx, y: seg.y1 + t * dy, t }); });
+  const pts = new Array();
+  new Array((-b - disc) / (2 * a), (-b + disc) / (2 * a)).forEach(t => { if (t >= -1e-5 && t <= 1 + 1e-5) pts.push({ x: seg.x1 + t * dx, y: seg.y1 + t * dy, t }); });
   return pts;
 }
 
@@ -209,8 +212,8 @@ function findCircleNear(wx, wy) {
       const r = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
       const diff = Math.abs(Math.hypot(wx - s.x1, wy - s.y1) - r);
       if (diff < bestDiff) { bestDiff = diff; best = { cx: s.x1, cy: s.y1, r }; }
-    } else if (s.type === 'circle3' && s.pts.length === 3) {
-      const c = circleFrom3Points(s.pts[0], s.pts[1], s.pts[2]);
+    } else if (s.type === 'circle3' && s.pts && s.pts.length === 3) {
+      const c = circleFrom3Points(s.pts.at(0), s.pts.at(1), s.pts.at(2));
       if (c) { const diff = Math.abs(Math.hypot(wx - c.cx, wy - c.cy) - c.r); if (diff < bestDiff) { bestDiff = diff; best = c; } }
     }
   });
@@ -218,45 +221,44 @@ function findCircleNear(wx, wy) {
 }
 
 function buildConstructedLine(tool, pts, style, cfg) {
+  const p0 = pts.at(0), p1 = pts.at(1), p2 = pts.at(2);
   if (tool === 'infline' && pts.length >= 2) {
-    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y, len = Math.hypot(dx, dy) || 1;
-    return { type: 'infline', ...makeInfiniteLine(pts[0].x, pts[0].y, dx / len, dy / len), style };
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, len = Math.hypot(dx, dy) || 1;
+    return { type: 'infline', ...makeInfiniteLine(p0.x, p0.y, dx / len, dy / len), style };
   }
   if (tool === 'fixedAngle' && pts.length >= 2) {
-    const v = pts[0], p1 = pts[1];
-    const baseAng = Math.atan2(p1.y - v.y, p1.x - v.x);
+    const baseAng = Math.atan2(p1.y - p0.y, p1.x - p0.x);
     const targetAng = baseAng + ((cfg.customDeg || 45) * Math.PI / 180) * cfg.dir;
-    return { type: 'infline', ...makeInfiniteLine(v.x, v.y, Math.cos(targetAng), Math.sin(targetAng)), auxPts: [{ ...v }], style };
+    return { type: 'infline', ...makeInfiniteLine(p0.x, p0.y, Math.cos(targetAng), Math.sin(targetAng)), auxPts: new Array({ ...p0 }), style };
   }
   if (tool === 'perp' && pts.length >= 2) {
-    const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
-    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y, len = Math.hypot(dx, dy) || 1;
+    const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2;
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-    return { type: 'infline', ...makeInfiniteLine(mx, my, nx, ny), auxPts: [{ x: mx, y: my }], rightMark: { vx: mx, vy: my, ux, uy, nx, ny }, style };
+    return { type: 'infline', ...makeInfiniteLine(mx, my, nx, ny), auxPts: new Array({ x: mx, y: my }), rightMark: { vx: mx, vy: my, ux, uy, nx, ny }, style };
   }
   if (tool === 'perpFrom' && pts.length >= 2) {
-    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y, len = Math.hypot(dx, dy) || 1;
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-    return { type: 'infline', ...makeInfiniteLine(pts[0].x, pts[0].y, nx, ny), auxPts: [{ ...pts[0] }], rightMark: { vx: pts[0].x, vy: pts[0].y, ux, uy, nx, ny }, style };
+    return { type: 'infline', ...makeInfiniteLine(p0.x, p0.y, nx, ny), auxPts: new Array({ ...p0 }), rightMark: { vx: p0.x, vy: p0.y, ux, uy, nx, ny }, style };
   }
   if (tool === 'parallel' && pts.length >= 3) {
-    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y, len = Math.hypot(dx, dy) || 1;
-    return { type: 'infline', ...makeInfiniteLine(pts[2].x, pts[2].y, dx / len, dy / len), auxPts: [{ ...pts[2] }], style };
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, len = Math.hypot(dx, dy) || 1;
+    return { type: 'infline', ...makeInfiniteLine(p2.x, p2.y, dx / len, dy / len), auxPts: new Array({ ...p2 }), style };
   }
   if (tool === 'perpTo' && pts.length >= 3) {
-    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y, lenSq = dx * dx + dy * dy || 1;
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, lenSq = dx * dx + dy * dy || 1;
     const len = Math.sqrt(lenSq), ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-    const t = ((pts[2].x - pts[0].x) * dx + (pts[2].y - pts[0].y) * dy) / lenSq;
-    const foot = { x: pts[0].x + t * dx, y: pts[0].y + t * dy };
-    return { type: 'infline', ...makeInfiniteLine(foot.x, foot.y, nx, ny), auxPts: [foot, { ...pts[2] }], rightMark: { vx: foot.x, vy: foot.y, ux, uy, nx, ny }, style };
+    const t = ((p2.x - p0.x) * dx + (p2.y - p0.y) * dy) / lenSq;
+    const foot = { x: p0.x + t * dx, y: p0.y + t * dy };
+    return { type: 'infline', ...makeInfiniteLine(foot.x, foot.y, nx, ny), auxPts: new Array(foot, { ...p2 }), rightMark: { vx: foot.x, vy: foot.y, ux, uy, nx, ny }, style };
   }
   if (tool === 'bisector' && pts.length >= 3) {
-    const v = pts[0], p1 = pts[1], p2 = pts[2];
-    const d1 = Math.hypot(p1.x - v.x, p1.y - v.y) || 1, d2 = Math.hypot(p2.x - v.x, p2.y - v.y) || 1;
-    let bx = (p1.x - v.x) / d1 + (p2.x - v.x) / d2, by = (p1.y - v.y) / d1 + (p2.y - v.y) / d2;
+    const d1 = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1, d2 = Math.hypot(p2.x - p0.x, p2.y - p0.y) || 1;
+    let bx = (p1.x - p0.x) / d1 + (p2.x - p0.x) / d2, by = (p1.y - p0.y) / d1 + (p2.y - p0.y) / d2;
     const bLen = Math.hypot(bx, by);
-    if (bLen < 0.001) { bx = -(p1.y - v.y) / d1; by = (p1.x - v.x) / d1; } else { bx /= bLen; by /= bLen; }
-    return { type: 'infline', ...makeInfiniteLine(v.x, v.y, bx, by), auxPts: [{ ...v }], style };
+    if (bLen < 0.001) { bx = -(p1.y - p0.y) / d1; by = (p1.x - p0.x) / d1; } else { bx /= bLen; by /= bLen; }
+    return { type: 'infline', ...makeInfiniteLine(p0.x, p0.y, bx, by), auxPts: new Array({ ...p0 }), style };
   }
   return null;
 }
@@ -265,11 +267,11 @@ function buildTangentLine(c, p, style, dir) {
   const dx = p.x - c.cx, dy = p.y - c.cy, d = Math.hypot(dx, dy);
   if (d < c.r - 2) return null;
   const baseAng = Math.atan2(dy, dx);
-  if (Math.abs(d - c.r) <= 4) return { type: 'infline', ...makeInfiniteLine(p.x, p.y, -Math.sin(baseAng), Math.cos(baseAng)), auxPts: [{ ...p }], style };
+  if (Math.abs(d - c.r) <= 4) return { type: 'infline', ...makeInfiniteLine(p.x, p.y, -Math.sin(baseAng), Math.cos(baseAng)), auxPts: new Array({ ...p }), style };
   const alpha = Math.acos(c.r / d), tAng = baseAng + dir * alpha;
   const tx = c.cx + c.r * Math.cos(tAng), ty = c.cy + c.r * Math.sin(tAng);
   const ux = tx - p.x, uy = ty - p.y, len = Math.hypot(ux, uy) || 1;
-  return { type: 'infline', ...makeInfiniteLine(tx, ty, ux / len, uy / len), auxPts: [{ x: tx, y: ty }, { ...p }], style };
+  return { type: 'infline', ...makeInfiniteLine(tx, ty, ux / len, uy / len), auxPts: new Array({ x: tx, y: ty }, { ...p }), style };
 }
 
 function buildBiTangentLine(c1, c2, style, dir) {
@@ -280,7 +282,7 @@ function buildBiTangentLine(c1, c2, style, dir) {
   const nAng = Math.atan2(dy, dx) + Math.acos(dr / d), nx = Math.cos(nAng), ny = Math.sin(nAng);
   const t1 = { x: c1.cx + c1.r * nx, y: c1.cy + c1.r * ny }, t2 = { x: c2.cx + r2Eff * nx, y: c2.cy + r2Eff * ny };
   const tx = t2.x - t1.x, ty = t2.y - t1.y, len = Math.hypot(tx, ty) || 1;
-  return { type: 'infline', ...makeInfiniteLine(t1.x, t1.y, tx / len, ty / len), auxPts: [t1, t2], style };
+  return { type: 'infline', ...makeInfiniteLine(t1.x, t1.y, tx / len, ty / len), auxPts: new Array(t1, t2), style };
 }
 function updateParametricDependencies(shapesList) {
   const ptMap = {};
@@ -292,15 +294,15 @@ function updateParametricDependencies(shapesList) {
     if (s.refs.p2 && ptMap[s.refs.p2]) { s.x2 = ptMap[s.refs.p2].x; s.y2 = ptMap[s.refs.p2].y; }
     if (s.refs.pts && s.pts) {
       s.refs.pts.forEach((pid, idx) => {
-        if (pid && ptMap[pid] && s.pts[idx]) { s.pts[idx] = { x: ptMap[pid].x, y: ptMap[pid].y }; }
+        if (pid && ptMap[pid] && s.pts.at(idx)) { s.pts.splice(idx, 1, { x: ptMap[pid].x, y: ptMap[pid].y }); }
       });
     }
     if (s.constructTool && s.refs.cPts && s.rawConstructPts) {
       const resolved = s.rawConstructPts.map((rawPt, idx) => {
-        const pid = s.refs.cPts[idx];
+        const pid = s.refs.cPts.at(idx);
         if (pid && ptMap[pid]) {
-          s.rawConstructPts[idx] = { x: ptMap[pid].x, y: ptMap[pid].y };
-          return s.rawConstructPts[idx];
+          s.rawConstructPts.splice(idx, 1, { x: ptMap[pid].x, y: ptMap[pid].y });
+          return s.rawConstructPts.at(idx);
         }
         return rawPt;
       });
@@ -341,7 +343,7 @@ function extractSubSegmentAt(wx, wy) {
 
   let tL = 0, tR = 1;
   for (let i = 0; i < ts.length - 1; i++) {
-    if (clickT >= ts[i] - 1e-4 && clickT <= ts[i + 1] + 1e-4) { tL = ts[i]; tR = ts[i + 1]; break; }
+    if (clickT >= ts.at(i) - 1e-4 && clickT <= ts.at(i + 1) + 1e-4) { tL = ts.at(i); tR = ts.at(i + 1); break; }
   }
   const dx = seg.x2 - seg.x1, dy = seg.y2 - seg.y1;
   return { x1: seg.x1 + tL * dx, y1: seg.y1 + tL * dy, x2: seg.x1 + tR * dx, y2: seg.y1 + tR * dy };
@@ -360,23 +362,25 @@ function updateAreaMeasureBox() {
   const perimMM = (perimPx * scale).toFixed(1);
 
   const rem = areaSubSegments.map(s => ({ ...s }));
-  const chain = [rem.shift()];
+  const chain = new Array(rem.shift());
   const eps = 2.0;
 
   while (rem.length > 0) {
-    const tail = chain[chain.length - 1];
+    const tail = chain.at(-1);
     let foundIdx = -1, flip = false;
     for (let i = 0; i < rem.length; i++) {
-      if (Math.hypot(rem[i].x1 - tail.x2, rem[i].y1 - tail.y2) < eps) { foundIdx = i; flip = false; break; }
-      if (Math.hypot(rem[i].x2 - tail.x2, rem[i].y2 - tail.y2) < eps) { foundIdx = i; flip = true; break; }
+      const item = rem.at(i);
+      if (Math.hypot(item.x1 - tail.x2, item.y1 - tail.y2) < eps) { foundIdx = i; flip = false; break; }
+      if (Math.hypot(item.x2 - tail.x2, item.y2 - tail.y2) < eps) { foundIdx = i; flip = true; break; }
     }
     if (foundIdx === -1) break;
-    const nxt = rem.splice(foundIdx, 1)[0];
+    const nxt = rem.splice(foundIdx, 1).at(0);
     chain.push(flip ? { x1: nxt.x2, y1: nxt.y2, x2: nxt.x1, y2: nxt.y1 } : nxt);
   }
 
+  const firstSeg = chain.at(0), lastSeg = chain.at(-1);
   const isClosed = chain.length >= 3 && rem.length === 0 &&
-    Math.hypot(chain[chain.length - 1].x2 - chain[0].x1, chain[chain.length - 1].y2 - chain[0].y1) < eps;
+    Math.hypot(lastSeg.x2 - firstSeg.x1, lastSeg.y2 - firstSeg.y1) < eps;
 
   if (isClosed) {
     let area2 = 0;
@@ -387,6 +391,7 @@ function updateAreaMeasureBox() {
     box.innerHTML = `Выбрано отрезков: <b>${areaSubSegments.length}</b><br>Сумма длин: <b>${perimMM} мм</b>`;
   }
 }
+
 function getSnappedPoint(sx, sy, anchorPt = null) {
   let wPt = screenToWorld(sx, sy);
   snapIndicator = null;
@@ -397,7 +402,7 @@ function getSnappedPoint(sx, sy, anchorPt = null) {
   }
 
   if (opts.snapObj) {
-    const tol = 22 / cam.zoom;
+    const tol = 24 / cam.zoom;
     let bestDist = tol, bestPt = null;
 
     const consider = (px, py, kind, priority = 0, ptId = null) => {
@@ -408,12 +413,12 @@ function getSnappedPoint(sx, sy, anchorPt = null) {
       }
     };
 
-    const allSegs = [], allCircles = [];
+    const allSegs = new Array(), allCircles = new Array();
 
     shapes.forEach(s => {
       if (!isLayerVisible(s.layer)) return;
       if (s.type === 'point') consider(s.x1, s.y1, 'node', 6, s.id);
-      if (['line', 'arrow', 'dim'].includes(s.type)) {
+      if (new Array('line', 'arrow', 'dim').includes(s.type)) {
         consider(s.x1, s.y1, 'node', 3); consider(s.x2, s.y2, 'node', 3);
         consider((s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2, 'node', 2);
       } else if (s.type === 'rect') {
@@ -422,10 +427,10 @@ function getSnappedPoint(sx, sy, anchorPt = null) {
       } else if (s.type === 'circle') {
         const r = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
         consider(s.x1, s.y1, 'node', 3); allCircles.push({ cx: s.x1, cy: s.y1, r });
-      } else if (s.type === 'circle3' && s.pts.length === 3) {
-        const c = circleFrom3Points(s.pts[0], s.pts[1], s.pts[2]);
+      } else if (s.type === 'circle3' && s.pts && s.pts.length === 3) {
+        const c = circleFrom3Points(s.pts.at(0), s.pts.at(1), s.pts.at(2));
         if (c) { consider(c.cx, c.cy, 'node', 3); allCircles.push(c); }
-      } else if (s.type === 'poly') {
+      } else if (s.type === 'poly' && s.pts) {
         s.pts.forEach(p => consider(p.x, p.y, 'node', 3));
       }
       if (s.auxPts) s.auxPts.forEach(p => consider(p.x, p.y, 'node', 3));
@@ -434,11 +439,11 @@ function getSnappedPoint(sx, sy, anchorPt = null) {
 
     for (let i = 0; i < allSegs.length; i++) {
       for (let j = i + 1; j < allSegs.length; j++) {
-        const hit = intersectSegs(allSegs[i], allSegs[j]);
+        const hit = intersectSegs(allSegs.at(i), allSegs.at(j));
         if (hit) consider(hit.x, hit.y, 'cross', 4);
       }
       for (const c of allCircles) {
-        intersectSegCircle(allSegs[i], c.cx, c.cy, c.r).forEach(hit => consider(hit.x, hit.y, 'cross', 4));
+        intersectSegCircle(allSegs.at(i), c.cx, c.cy, c.r).forEach(hit => consider(hit.x, hit.y, 'cross', 4));
       }
     }
 
@@ -464,7 +469,7 @@ function getSnappedPoint(sx, sy, anchorPt = null) {
   return { x: wPt.x, y: wPt.y, ptId: null };
 }
 function drawRightAngleMark(vx, vy, ux, uy, nx, ny) {
-  ctx.save(); ctx.setLineDash([]);
+  ctx.save(); ctx.setLineDash(new Array());
   const sz = 9;
   ctx.beginPath(); ctx.moveTo(vx + ux * sz, vy + uy * sz);
   ctx.lineTo(vx + ux * sz + nx * sz, vy + uy * sz + ny * sz);
@@ -476,11 +481,11 @@ function drawShape(s, isSelected = false) {
   ctx.save();
   ctx.strokeStyle = isSelected ? '#c2593f' : s.style.color;
   ctx.lineWidth = s.style.width * (isSelected ? 1.5 : 1);
-  ctx.setLineDash(s.style.dash === 'dashed' ? [10, 6] : s.style.dash === 'center' ? [16, 4, 3, 4] : []);
+  ctx.setLineDash(s.style.dash === 'dashed' ? new Array(10, 6) : s.style.dash === 'center' ? new Array(16, 4, 3, 4) : new Array());
   ctx.fillStyle = isSelected ? '#c2593f' : s.style.color;
 
   if (s.type === 'point') {
-    ctx.setLineDash([]);
+    ctx.setLineDash(new Array());
     ctx.beginPath(); ctx.arc(s.x1, s.y1, 5, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(s.x1, s.y1, 9, 0, Math.PI * 2); ctx.stroke();
     if (s.label) { ctx.font = 'bold 15px sans-serif'; ctx.fillText(s.label, s.x1 + 11, s.y1 - 9); }
@@ -491,34 +496,36 @@ function drawShape(s, isSelected = false) {
     ctx.strokeRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
   } else if (s.type === 'circle') {
     ctx.beginPath(); ctx.arc(s.x1, s.y1, Math.hypot(s.x2 - s.x1, s.y2 - s.y1), 0, Math.PI * 2); ctx.stroke();
-  } else if (s.type === 'circle3') {
-    if (s.pts.length === 2) { ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(s.pts[0].x, s.pts[0].y); ctx.lineTo(s.pts[1].x, s.pts[1].y); ctx.stroke(); }
+  } else if (s.type === 'circle3' && s.pts) {
+    const p0 = s.pts.at(0), p1 = s.pts.at(1), p2 = s.pts.at(2);
+    if (s.pts.length === 2) { ctx.setLineDash(new Array(4, 4)); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
     else if (s.pts.length === 3) {
-      const c = circleFrom3Points(s.pts[0], s.pts[1], s.pts[2]);
+      const c = circleFrom3Points(p0, p1, p2);
       if (c && c.r < 6000) {
         ctx.beginPath(); ctx.arc(c.cx, c.cy, c.r, 0, Math.PI * 2); ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.setLineDash(new Array());
         ctx.beginPath(); ctx.moveTo(c.cx - 4, c.cy); ctx.lineTo(c.cx + 4, c.cy); ctx.moveTo(c.cx, c.cy - 4); ctx.lineTo(c.cx, c.cy + 4); ctx.stroke();
       }
     }
-  } else if (s.type === 'poly') {
+  } else if (s.type === 'poly' && s.pts) {
     if (s.pts.length > 1) { ctx.beginPath(); s.pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)); ctx.stroke(); }
-  } else if (s.type === 'arc') {
-    if (s.pts.length === 2) { ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(s.pts[0].x, s.pts[0].y); ctx.lineTo(s.pts[1].x, s.pts[1].y); ctx.stroke(); }
+  } else if (s.type === 'arc' && s.pts) {
+    const p0 = s.pts.at(0), p1 = s.pts.at(1), p2 = s.pts.at(2);
+    if (s.pts.length === 2) { ctx.setLineDash(new Array(4, 4)); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
     else if (s.pts.length === 3) {
-      const c = circleFrom3Points(s.pts[0], s.pts[1], s.pts[2]);
+      const c = circleFrom3Points(p0, p1, p2);
       if (c && c.r < 4000) {
-        const a1 = Math.atan2(s.pts[0].y - c.cy, s.pts[0].x - c.cx), a3 = Math.atan2(s.pts[2].y - c.cy, s.pts[2].x - c.cx);
-        const cross = (s.pts[1].x - s.pts[0].x) * (s.pts[2].y - s.pts[0].y) - (s.pts[1].y - s.pts[0].y) * (s.pts[2].x - s.pts[0].x);
+        const a1 = Math.atan2(p0.y - c.cy, p0.x - c.cx), a3 = Math.atan2(p2.y - c.cy, p2.x - c.cx);
+        const cross = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x);
         ctx.beginPath(); ctx.arc(c.cx, c.cy, c.r, a1, a3, cross < 0); ctx.stroke();
       }
     }
-  } else if (s.type === 'angle') {
-    ctx.setLineDash([]);
-    if (s.pts.length >= 2) { ctx.beginPath(); ctx.moveTo(s.pts[0].x, s.pts[0].y); ctx.lineTo(s.pts[1].x, s.pts[1].y); ctx.stroke(); }
+  } else if (s.type === 'angle' && s.pts) {
+    ctx.setLineDash(new Array());
+    const v = s.pts.at(0), p1 = s.pts.at(1), p2 = s.pts.at(2);
+    if (s.pts.length >= 2) { ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
     if (s.pts.length === 3) {
-      ctx.beginPath(); ctx.moveTo(s.pts[0].x, s.pts[0].y); ctx.lineTo(s.pts[2].x, s.pts[2].y); ctx.stroke();
-      const v = s.pts[0], p1 = s.pts[1], p2 = s.pts[2];
+      ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
       const a1 = Math.atan2(p1.y - v.y, p1.x - v.x), a2 = Math.atan2(p2.y - v.y, p2.x - v.x);
       let diff = a2 - a1;
       while (diff <= -Math.PI) diff += Math.PI * 2;
@@ -548,7 +555,7 @@ function drawShape(s, isSelected = false) {
       }
     }
   } else if (s.type === 'arrow' || s.type === 'dim') {
-    ctx.setLineDash([]);
+    ctx.setLineDash(new Array());
     ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
     const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
     const head = (px, py, d) => {
