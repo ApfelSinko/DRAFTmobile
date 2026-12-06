@@ -4,42 +4,47 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#fcfaf5" />
-  <title>DRAFT // PARAMETRIC CAD (Mobile)</title>
+  <title>DRAFT // PARAMETRIC CAD</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="m-header">
-    <div class="m-brand">
-      <span class="m-logo">◈ DRAFT</span>
-      <span class="m-sub">PARAMETRIC CAD</span>
+  <header class="topbar">
+    <div class="brand">
+      <b>◈ DRAFT</b>
+      <span>PARAMETRIC CAD</span>
     </div>
-    <div class="m-top-actions">
-      <button id="finish-poly-btn" class="btn-done" onclick="finishPoly()" style="display:none;">✔ Готово</button>
+    <div class="top-btns">
+      <button id="btn-finish-poly" class="btn-accent" onclick="finishPoly()" hidden>✔ Готово</button>
       <button onclick="undo()" title="Отмена">↩</button>
-      <button onclick="rotateSelected()" title="Повернуть 90°">↻ 90°</button>
-      <button onclick="mirrorSelected()" title="Отразить">⇄</button>
-      <button onclick="toggleDrawer('menu-drawer')" title="Меню и файлы">☰</button>
+      <button onclick="rotateSelected()" title="Поворот 90°">↻ 90°</button>
+      <button onclick="mirrorSelected()" title="Зеркало">⇄</button>
+      <button onclick="openSheet('sheet-project')" title="Слои и файлы">☰</button>
     </div>
   </header>
-  <main class="m-viewport">
+  <main class="workspace">
     <canvas id="cad-canvas"></canvas>
 
-    <div class="m-hud-top">
-      <div id="coords-readout" class="m-coords">X: 0 | Y: 0 | 100%</div>
-      <div id="tool-hint" class="m-hint">Выберите инструмент на нижней панели</div>
+    <div class="hud-top">
+      <div id="hud-coords" class="pill mono">X: 0 | Y: 0 | 100%</div>
+      <div id="hud-hint" class="pill hint">Коснитесь фигуры или выберите инструмент снизу</div>
     </div>
 
-    <div class="m-hud-toggles">
-      <button class="chip active" onclick="toggleOpt('snapGrid', this)">⊞ Сетка</button>
-      <button class="chip active" onclick="toggleOpt('snapObj', this)">⌖ Магнит</button>
-      <button class="chip" onclick="toggleOpt('ortho', this)">∟ Орто</button>
+    <div class="hud-snaps">
+      <button class="chip active" data-opt="snapGrid" onclick="toggleOpt(this)">⊞ Сетка</button>
+      <button class="chip active" data-opt="snapObj" onclick="toggleOpt(this)">⌖ Магнит</button>
+      <button class="chip" data-opt="ortho" onclick="toggleOpt(this)">∟ Орто</button>
     </div>
-    <section id="angle-panel" class="m-floating-card" style="display:none;">
-      <div class="m-card-head">
-        <span>Параметры угла / штрихов</span>
-        <button class="btn-close-mini" onclick="this.closest('.m-floating-card').style.display='none'">✕</button>
+
+    <div class="hud-zoom">
+      <button onclick="zoomBy(1.25)">+</button>
+      <button onclick="zoomBy(0.8)">−</button>
+    </div>
+    <div id="angle-card" class="float-card" hidden>
+      <div class="card-head">
+        <span>Настройки угла / штрихов</span>
+        <button class="btn-mini" onclick="document.getElementById('angle-card').hidden=true">✕</button>
       </div>
-      <div class="m-grid-2">
+      <div class="row-2">
         <label>Вид:
           <select id="ang-arcs" onchange="angleCfg.arcs=this.value">
             <option value="1">1 дуга / 1 штрих</option>
@@ -59,16 +64,15 @@
           </select>
         </label>
       </div>
-      <div class="m-sym-strip">
-        <button type="button" onclick="insAngleSym('α')">α</button>
-        <button type="button" onclick="insAngleSym('β')">β</button>
-        <button type="button" onclick="insAngleSym('γ')">γ</button>
-        <button type="button" onclick="insAngleSym('φ')">φ</button>
-        <button type="button" onclick="insAngleSym('°')">°</button>
-        <button type="button" onclick="insAngleSym('90°-α')">90°-α</button>
-        <input id="ang-custom-text" type="text" placeholder="Текст угла..." oninput="angleCfg.customText=this.value;angleCfg.mode='custom';document.getElementById('ang-mode').value='custom'" />
+      <div class="sym-bar">
+        <button type="button" onclick="addAngleSym('α')">α</button>
+        <button type="button" onclick="addAngleSym('β')">β</button>
+        <button type="button" onclick="addAngleSym('γ')">γ</button>
+        <button type="button" onclick="addAngleSym('φ')">φ</button>
+        <button type="button" onclick="addAngleSym('°')">°</button>
+        <input id="ang-custom" type="text" placeholder="Подпись..." oninput="angleCfg.customText=this.value;angleCfg.mode='custom';document.getElementById('ang-mode').value='custom'" />
       </div>
-      <div class="m-grid-3">
+      <div class="row-3">
         <label>Буква:
           <select onchange="angleCfg.greek=this.value">
             <option value="α">α</option><option value="β">β</option><option value="γ">γ</option>
@@ -76,156 +80,155 @@
           </select>
         </label>
         <label>Угол (°):
-          <input type="number" value="45" min="1" max="359" onchange="angleCfg.customDeg=+this.value" />
+          <input type="number" value="45" min="1" max="359" onchange="angleCfg.customDeg=+this.value||45" />
         </label>
-        <label>Направл.:
+        <label>Поворот:
           <select onchange="angleCfg.dir=+this.value">
             <option value="-1">↺ Против час.</option>
             <option value="1">↻ По час.</option>
           </select>
         </label>
       </div>
-    </section>
-    <div id="text-modal" class="m-modal-sheet" style="display:none;">
-      <div class="m-card-head">
-        <span id="modal-title">Надпись / Имя точки</span>
-        <button class="btn-close-mini" onclick="document.getElementById('text-modal').style.display='none';pendingModalAction=null;">✕</button>
+    </div>
+    <div id="text-card" class="modal-card" hidden>
+      <div class="card-head">
+        <span id="modal-label">Надпись / Имя точки</span>
+        <button class="btn-mini" onclick="closeTextModal()">✕</button>
       </div>
-      <div class="m-sym-grid">
-        <button type="button" onclick="insSym('△')">△</button>
-        <button type="button" onclick="insSym('∠')">∠</button>
-        <button type="button" onclick="insSym('⌒')">⌒</button>
-        <button type="button" onclick="insSym('⊙')">⊙</button>
-        <button type="button" onclick="insSym('⊥')">⊥</button>
-        <button type="button" onclick="insSym('∥')">∥</button>
-        <button type="button" onclick="insSym('≅')">≅</button>
-        <button type="button" onclick="insSym('∼')">∼</button>
-        <button type="button" onclick="insSym('°')">°</button>
-        <button type="button" onclick="insSym('′')">′</button>
-        <button type="button" onclick="insSym('α')">α</button>
-        <button type="button" onclick="insSym('β')">β</button>
-        <button type="button" onclick="insSym('γ')">γ</button>
-        <button type="button" onclick="insSym('δ')">δ</button>
-        <button type="button" onclick="insSym('φ')">φ</button>
-        <button type="button" onclick="insSym('ω')">ω</button>
-        <button type="button" onclick="insSym('₀')">₀</button>
-        <button type="button" onclick="insSym('₁')">₁</button>
-        <button type="button" onclick="insSym('₂')">₂</button>
-        <button type="button" onclick="insSym('₃')">₃</button>
+      <div class="sym-grid">
+        <button type="button" onclick="insertSym('△')">△</button>
+        <button type="button" onclick="insertSym('∠')">∠</button>
+        <button type="button" onclick="insertSym('⌒')">⌒</button>
+        <button type="button" onclick="insertSym('⊙')">⊙</button>
+        <button type="button" onclick="insertSym('⊥')">⊥</button>
+        <button type="button" onclick="insertSym('∥')">∥</button>
+        <button type="button" onclick="insertSym('≅')">≅</button>
+        <button type="button" onclick="insertSym('∼')">∼</button>
+        <button type="button" onclick="insertSym('°')">°</button>
+        <button type="button" onclick="insertSym('′')">′</button>
+        <button type="button" onclick="insertSym('α')">α</button>
+        <button type="button" onclick="insertSym('β')">β</button>
+        <button type="button" onclick="insertSym('γ')">γ</button>
+        <button type="button" onclick="insertSym('δ')">δ</button>
+        <button type="button" onclick="insertSym('φ')">φ</button>
+        <button type="button" onclick="insertSym('ω')">ω</button>
+        <button type="button" onclick="insertSym('₀')">₀</button>
+        <button type="button" onclick="insertSym('₁')">₁</button>
+        <button type="button" onclick="insertSym('₂')">₂</button>
+        <button type="button" onclick="insertSym('₃')">₃</button>
       </div>
-      <div class="m-input-row">
-        <input id="text-input" type="text" placeholder="Введите значение..." />
-        <button class="btn-primary" onclick="confirmText()">ОК</button>
+      <div class="input-row">
+        <input id="modal-input" type="text" placeholder="Введите текст..." />
+        <button class="btn-accent" onclick="submitTextModal()">ОК</button>
       </div>
     </div>
   </main>
-  <aside id="style-drawer" class="m-drawer">
-    <div class="m-drawer-head">
-      <span>✎ Параметры линии и текста</span>
-      <button onclick="closeDrawers()">✕</button>
+  <div id="sheet-backdrop" class="backdrop" hidden onclick="closeSheets()"></div>
+
+  <section id="sheet-style" class="sheet">
+    <div class="sheet-head">
+      <span>✎ Стиль линий и текста</span>
+      <button class="btn-mini" onclick="closeSheets()">✕</button>
     </div>
-    <div class="m-drawer-body">
-      <label class="m-field">
-        <span>Тип линии</span>
+    <div class="sheet-body">
+      <label class="field">Тип линии:
         <select onchange="curStyle.dash=this.value">
           <option value="solid">Сплошная</option>
           <option value="dashed">Штриховая</option>
           <option value="center">Осевая</option>
         </select>
       </label>
-      <label class="m-field">
-        <span>Толщина линии</span>
+      <label class="field">Толщина:
         <select onchange="curStyle.width=+this.value">
           <option value="1">0.25 мм (тонкая)</option>
           <option value="2" selected>0.5 мм (основная)</option>
           <option value="3.5">0.8 мм (утолщённая)</option>
         </select>
       </label>
-      <div class="m-grid-2">
-        <label class="m-field">
-          <span>Цвет линий</span>
+      <div class="row-2">
+        <label class="field">Цвет:
           <input type="color" value="#2c302e" onchange="curStyle.color=this.value" />
         </label>
-        <label class="m-field">
-          <span>Размер шрифта</span>
-          <input type="number" value="16" min="10" max="48" onchange="curStyle.fontSize=+this.value" />
+        <label class="field">Шрифт (px):
+          <input type="number" value="16" min="10" max="48" onchange="curStyle.fontSize=+this.value||16" />
         </label>
       </div>
     </div>
-  </aside>
-  <aside id="menu-drawer" class="m-drawer">
-    <div class="m-drawer-head">
+  </section>
+  <section id="sheet-project" class="sheet">
+    <div class="sheet-head">
       <span>📑 Слои, замер и проект</span>
-      <button onclick="closeDrawers()">✕</button>
+      <button class="btn-mini" onclick="closeSheets()">✕</button>
     </div>
-    <div class="m-drawer-body">
-      <div class="m-box">
-        <div class="m-box-head">
+    <div class="sheet-body">
+      <div class="box">
+        <div class="box-head">
           <span>Слои чертежа</span>
-          <button class="mini" onclick="addLayer()">+ Слой</button>
+          <button class="btn-mini" onclick="addLayer()">+ Слой</button>
         </div>
         <div id="layers-list" class="layers-list"></div>
       </div>
 
-      <div class="m-box">
-        <div class="m-box-head">
+      <div class="box">
+        <div class="box-head">
           <span>📐 Замер контура</span>
-          <button class="mini" onclick="resetAreaSelection()">Сброс</button>
+          <button class="btn-mini" onclick="resetArea()">Сброс</button>
         </div>
-        <div id="measure-box" class="measure-box">Выбери «Площадь/Перим.» и нажимай на стороны замкнутого контура.</div>
+        <div id="measure-box" class="measure-text">Выберите инструмент «Площадь/Перим.» и нажимайте на стороны замкнутого контура.</div>
       </div>
 
-      <div class="m-box">
-        <div class="m-box-head"><span>Файл и оформление</span></div>
-        <div class="m-file-grid">
-          <button id="stamp-btn" class="active" onclick="toggleStamp()">📋 Штамп</button>
+      <div class="box">
+        <div class="box-head"><span>Файл и штамп</span></div>
+        <div class="file-grid">
+          <button id="btn-stamp" class="active" onclick="toggleStamp()">📋 Штамп</button>
           <button onclick="saveJSON()">💾 JSON</button>
-          <button onclick="document.getElementById('json-loader').click()">📂 Открыть</button>
+          <button onclick="document.getElementById('file-json').click()">📂 Открыть</button>
           <button onclick="exportPNG()">📥 PNG</button>
-          <button class="btn-danger" onclick="clearSheet();closeDrawers()">🗑 Очистить</button>
+          <button class="btn-danger" onclick="clearSheet()">🗑 Очистить</button>
         </div>
-        <input id="json-loader" type="file" accept=".json" style="display:none" onchange="loadJSON(event);closeDrawers()" />
+        <input id="file-json" type="file" accept=".json" hidden onchange="loadJSON(event)" />
       </div>
     </div>
-  </aside>
-  <footer class="m-dock">
-    <div class="m-dock-tabs">
-      <button class="tab-btn" onclick="toggleDrawer('style-drawer')">✎ Стиль</button>
-      <button class="tab-btn" onclick="toggleDrawer('menu-drawer')">📑 Слои</button>
-      <button class="tab-btn" onclick="toggleAllTools()">🧰 Все (25)</button>
+  </section>
+  <footer class="dock">
+    <div class="dock-tabs">
+      <button onclick="openSheet('sheet-style')">✎ Линия и цвет</button>
+      <button onclick="openSheet('sheet-project')">📑 Слои и файл</button>
+      <button id="btn-more-tools" onclick="toggleToolsDrawer()">🧰 Все (25)</button>
     </div>
-    <div class="m-tool-ribbon toolbar" id="tool-ribbon">
-      <button class="tool active" data-tool="select" onclick="selectTool('select')">↖ Выбор</button>
-      <button class="tool" data-tool="point" onclick="selectTool('point')">• Точка</button>
-      <button class="tool" data-tool="line" onclick="selectTool('line')">╱ Отрезок</button>
-      <button class="tool" data-tool="infline" onclick="selectTool('infline')">⇿ Прямая</button>
-      <button class="tool" data-tool="poly" onclick="selectTool('poly')">⌇ Полилиния</button>
-      <button class="tool" data-tool="rect" onclick="selectTool('rect')">▭ Прямоуг.</button>
-      <button class="tool" data-tool="circle" onclick="selectTool('circle')">◯ Окружн.</button>
-      <button class="tool" data-tool="circle3" onclick="selectTool('circle3')">◎ Окр.(3 т.)</button>
-      <button class="tool" data-tool="arc" onclick="selectTool('arc')">◠ Дуга (3 т.)</button>
-      <button class="tool" data-tool="trim" onclick="selectTool('trim')">✂ Усечь</button>
-      <button class="tool" data-tool="erase" onclick="selectTool('erase')">⌫ Ластик</button>
+
+    <div class="ribbon">
+      <button class="tool active" data-tool="select" onclick="setTool('select')">↖ Выбор</button>
+      <button class="tool" data-tool="point" onclick="setTool('point')">• Точка</button>
+      <button class="tool" data-tool="line" onclick="setTool('line')">╱ Отрезок</button>
+      <button class="tool" data-tool="infline" onclick="setTool('infline')">⇿ Прямая</button>
+      <button class="tool" data-tool="poly" onclick="setTool('poly')">⌇ Полилиния</button>
+      <button class="tool" data-tool="rect" onclick="setTool('rect')">▭ Прямоуг.</button>
+      <button class="tool" data-tool="circle" onclick="setTool('circle')">◯ Окружн.</button>
+      <button class="tool" data-tool="circle3" onclick="setTool('circle3')">◎ Окр.(3 т.)</button>
+      <button class="tool" data-tool="arc" onclick="setTool('arc')">◠ Дуга (3 т.)</button>
+      <button class="tool" data-tool="trim" onclick="setTool('trim')">✂ Усечь</button>
+      <button class="tool" data-tool="erase" onclick="setTool('erase')">⌫ Ластик</button>
     </div>
-    <div class="m-all-tools toolbar" id="all-tools-grid" style="display:none;">
-      <button class="tool" data-tool="parallel" onclick="selectTool('parallel')">∥ Параллельн.</button>
-      <button class="tool" data-tool="perpTo" onclick="selectTool('perpTo')">⟘ Перп. к точке</button>
-      <button class="tool" data-tool="perpFrom" onclick="selectTool('perpFrom')">⟙ Перп. от точки</button>
-      <button class="tool" data-tool="perp" onclick="selectTool('perp')">⊥ Ср. перпенд.</button>
-      <button class="tool" data-tool="bisector" onclick="selectTool('bisector')">⦠ Биссектриса</button>
-      <button class="tool" data-tool="tangent" onclick="selectTool('tangent')">⊘ Касательная</button>
-      <button class="tool" data-tool="biTangent" onclick="selectTool('biTangent')">⚭ Общ. касат.</button>
-      <button class="tool" data-tool="fixedAngle" onclick="selectTool('fixedAngle')">📐 Угол (задать °)</button>
-      <button class="tool" data-tool="arrow" onclick="selectTool('arrow')">↗ Выноска</button>
-      <button class="tool" data-tool="dim" onclick="selectTool('dim')">↔ Размер (мм)</button>
-      <button class="tool" data-tool="angle" onclick="selectTool('angle')">∠ Угол (°)</button>
-      <button class="tool" data-tool="eqMark" onclick="selectTool('eqMark')">⫼ Равн. отрезки</button>
-      <button class="tool" data-tool="area" onclick="selectTool('area')">📐 Площадь/Перим.</button>
-      <button class="tool" data-tool="text" onclick="selectTool('text')">T Текст / Символы</button>
+    <div id="all-tools-drawer" class="tools-grid" hidden>
+      <button class="tool" data-tool="parallel" onclick="setTool('parallel')">∥ Параллельн.</button>
+      <button class="tool" data-tool="perpTo" onclick="setTool('perpTo')">⟘ Перп. к точке</button>
+      <button class="tool" data-tool="perpFrom" onclick="setTool('perpFrom')">⟙ Перп. от точки</button>
+      <button class="tool" data-tool="perp" onclick="setTool('perp')">⊥ Ср. перпенд.</button>
+      <button class="tool" data-tool="bisector" onclick="setTool('bisector')">⦠ Биссектриса</button>
+      <button class="tool" data-tool="tangent" onclick="setTool('tangent')">⊘ Касательная</button>
+      <button class="tool" data-tool="biTangent" onclick="setTool('biTangent')">⚭ Общ. касат.</button>
+      <button class="tool" data-tool="fixedAngle" onclick="setTool('fixedAngle')">📐 Угол (задать °)</button>
+      <button class="tool" data-tool="arrow" onclick="setTool('arrow')">↗ Выноска</button>
+      <button class="tool" data-tool="dim" onclick="setTool('dim')">↔ Размер (мм)</button>
+      <button class="tool" data-tool="angle" onclick="setTool('angle')">∠ Угол (°)</button>
+      <button class="tool" data-tool="eqMark" onclick="setTool('eqMark')">⫼ Равн. отрезки</button>
+      <button class="tool" data-tool="area" onclick="setTool('area')">📐 Площадь/Перим.</button>
+      <button class="tool" data-tool="text" onclick="setTool('text')">T Текст / Символы</button>
     </div>
   </footer>
 
-  <script src="cad.js"></script>
-  <script src="tools.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
