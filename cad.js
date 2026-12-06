@@ -1,14 +1,23 @@
+window.addEventListener('error', function (e) {
+  const errBox = document.createElement('div');
+  errBox.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#c2593f;color:#fff;padding:8px;font-size:12px;z-index:99999;';
+  errBox.textContent = 'Ошибка JS: ' + e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')';
+  document.body.appendChild(errBox);
+});
+
 (function enforceMobileOnly() {
   const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
   const hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (!isMobileUA && !hasTouch) {
-    window.addEventListener('DOMContentLoaded', () => {
+    const showBlocker = () => {
       const blocker = document.createElement('div');
       blocker.id = 'desktop-blocker';
       blocker.style.display = 'flex';
       blocker.innerHTML = '<h2>📱 Только для смартфонов</h2><p>Этот САПР-редактор работает исключительно на сенсорных мобильных устройствах.</p>';
       document.body.appendChild(blocker);
-    });
+    };
+    if (document.body) showBlocker();
+    else window.addEventListener('DOMContentLoaded', showBlocker);
     throw new Error('Desktop access blocked: Mobile device required.');
   }
 })();
@@ -18,8 +27,8 @@ const ctx = canvas.getContext('2d');
 
 function resizeCanvas() {
   const rect = canvas.parentElement.getBoundingClientRect();
-  canvas.width = rect.width;
-  canvas.height = rect.height;
+  canvas.width = rect.width || window.innerWidth;
+  canvas.height = rect.height || (window.innerHeight - 128);
   render();
 }
 window.addEventListener('resize', resizeCanvas);
@@ -44,8 +53,14 @@ let areaSubSegments = [];
 
 function autoSaveProject() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ layers, activeLayerId, shapes }));
-  } catch (e) {}
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      layers,
+      activeLayerId,
+      shapes
+    }));
+  } catch (e) {
+    console.warn('Ошибка автосохранения в localStorage:', e);
+  }
 }
 
 function loadAutoSavedProject() {
@@ -56,8 +71,30 @@ function loadAutoSavedProject() {
     if (Array.isArray(data.layers) && data.layers.length) layers = data.layers;
     if (data.activeLayerId) activeLayerId = data.activeLayerId;
     if (Array.isArray(data.shapes)) shapes = data.shapes;
-  } catch (e) {}
+  } catch (e) {
+    console.warn('Не удалось восстановить проект:', e);
+  }
 }
+
+function initMobileUI() {
+  const actions = document.querySelector('.actions');
+  if (actions && !document.getElementById('mobile-layers-btn')) {
+    const drawerBtn = document.createElement('button');
+    drawerBtn.id = 'mobile-layers-btn';
+    drawerBtn.textContent = '📑 Слои';
+    drawerBtn.onclick = () => document.querySelector('.right-panel')?.classList.toggle('open');
+    actions.prepend(drawerBtn);
+  }
+  const wrap = document.querySelector('.canvas-wrap');
+  if (wrap && !document.getElementById('finish-poly-btn')) {
+    const polyBtn = document.createElement('button');
+    polyBtn.id = 'finish-poly-btn';
+    polyBtn.textContent = '✅ Завершить полилинию';
+    polyBtn.onclick = () => { if (typeof finishPolylineMobile === 'function') finishPolylineMobile(); };
+    wrap.appendChild(polyBtn);
+  }
+}
+initMobileUI();
 
 function getNextPointName(shapesList) {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -103,7 +140,7 @@ function undo() {
   if (!history.length) return;
   shapes = JSON.parse(history.pop());
   selectedIdx = -1; draftShape = null; areaSubSegments = [];
-  if (typeof updateDraftControls === 'function') updateDraftControls();
+  if (typeof updatePolyBtn === 'function') updatePolyBtn();
   render(); autoSaveProject();
 }
 
@@ -113,7 +150,7 @@ function toggleStamp() { opts.showStamp = !opts.showStamp; document.getElementBy
 function clearSheet() {
   if (!shapes.length) return;
   saveHistory(); shapes = []; selectedIdx = -1; draftShape = null; areaSubSegments = [];
-  if (typeof updateDraftControls === 'function') updateDraftControls();
+  if (typeof updatePolyBtn === 'function') updatePolyBtn();
   render(); autoSaveProject();
 }
 
@@ -179,6 +216,7 @@ function findCircleNear(wx, wy) {
   });
   return best;
 }
+
 function buildConstructedLine(tool, pts, style, cfg) {
   if (tool === 'infline' && pts.length >= 2) {
     const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y, len = Math.hypot(dx, dy) || 1;
@@ -290,7 +328,7 @@ function extractSubSegmentAt(wx, wy) {
   if (!bestSeg) return null;
 
   const { seg, t: clickT } = bestSeg;
-  const ts =;
+  const ts = new Array(0, 1);
   shapes.forEach(other => {
     if (!isLayerVisible(other.layer)) return;
     getShapeSegments(other).forEach(oSeg => {
@@ -311,6 +349,7 @@ function extractSubSegmentAt(wx, wy) {
 
 function updateAreaMeasureBox() {
   const box = document.getElementById('measure-box');
+  if (!box) return;
   const scale = 10 / GRID_STEP;
   if (!areaSubSegments.length) {
     box.innerHTML = 'Выбери «Площадь/Перим.» и тапай по сторонам замкнутого контура.';
@@ -345,10 +384,9 @@ function updateAreaMeasureBox() {
     const areaMM2 = (Math.abs(area2) * 0.5 * scale * scale).toFixed(1);
     box.innerHTML = `✅ <b>Контур замкнут (${chain.length} стор.)</b><br>Площадь S: <b>${areaMM2} мм²</b><br>Периметр P: <b>${perimMM} мм</b>`;
   } else {
-    box.innerHTML = `Выбрано отрезков: <b>${areaSubSegments.length}</b><br>Сумма длин: <b>${perimMM} мм</b><br><i>Тапни остальные стороны, чтобы замкнуть контур.</i>`;
+    box.innerHTML = `Выбрано отрезков: <b>${areaSubSegments.length}</b><br>Сумма длин: <b>${perimMM} мм</b>`;
   }
 }
-
 function getSnappedPoint(sx, sy, anchorPt = null) {
   let wPt = screenToWorld(sx, sy);
   snapIndicator = null;
@@ -528,7 +566,7 @@ function drawShape(s, isSelected = false) {
       ctx.fillStyle = isSelected ? '#c2593f' : s.style.color; ctx.fillText(distMM + ' мм', mx, my - 6);
     }
   } else if (s.type === 'text') {
-    ctx.font = `600 ${s.style.fontSize}px 'Segoe UI', sans-serif`; ctx.textBaseline = 'top';
+    ctx.font = `600 ${s.style.fontSize}px sans-serif`; ctx.textBaseline = 'top';
     ctx.fillText(s.text, s.x1, s.y1);
   }
   ctx.restore();
