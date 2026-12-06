@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DRAFT // Параметрический САПР (Mobile)</title>
+  <style>
+    :root {
+      --paper: #f6f3eb;
+      --panel: #ece7dc;
+      --card: #fcfaf5;
+      --ink: #2c302e;
+      --muted: #6c736e;
+      --accent: #4d6e5d;
+      --border: #d5cec0;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .top-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .brand {
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent);
+      font-size: 0.85rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .prop-group, .actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      white-space: nowrap;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      color: var(--muted);
+    }
+
+    select, input[type="number"] {
+      background: var(--panel);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      outline: none;
+    }
+
+    input[type="color"] {
+      width: 26px;
+      height: 26px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    button {
+      background: var(--panel);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      padding: 6px 9px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: 0.15s;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    button.active {
+      background: var(--accent);
+      color: #fcfaf5;
+      border-color: var(--accent);
+    }
+
+    .workspace {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+    }
+
+    #cad-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .floating-status {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .toggles {
+      display: flex;
+      gap: 4px;
+      pointer-events: auto;
+    }
+
+    button.mini {
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      border-radius: 14px;
+      background: rgba(252, 250, 245, 0.92);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+
+    button.mini.active {
+      background: var(--accent);
+      color: #fcfaf5;
+    }
+
+    .coords {
+      font-family: 'Courier New', monospace;
+      font-size: 0.7rem;
+      color: var(--ink);
+      font-weight: 700;
+      background: rgba(252, 250, 245, 0.92);
+      padding: 4px 8px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+    }
+
+    .hint-banner {
+      background: rgba(44, 48, 46, 0.85);
+      color: #fcfaf5;
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: 8px;
+      align-self: flex-start;
+      max-width: 100%;
+    }
+
+    .toolbar {
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: row;
+      overflow-x: auto;
+      gap: 6px;
+      z-index: 20;
+      scrollbar-width: none;
+    }
+
+    .toolbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .toolbar .tool {
+      padding: 8px 11px;
+      font-size: 0.78rem;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .right-panel {
+      position: absolute;
+      top: 46px;
+      left: 8px;
+      right: 8px;
+      max-height: 55vh;
+      background: var(--card);
+      border: 1.5px solid var(--accent);
+      border-radius: 12px;
+      padding: 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      z-index: 28;
+    }
+
+    .right-panel.open {
+      display: flex;
+    }
+
+    .rp-section {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rp-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .layers-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .layer-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 0.78rem;
+    }
+
+    .layer-item.active {
+      border-color: var(--accent);
+      background: rgba(77, 110, 93, 0.14);
+      font-weight: 700;
+    }
+
+    .layer-btns {
+      display: flex;
+      gap: 4px;
+    }
+
+    .measure-box {
+      font-family: 'Courier New', monospace;
+      font-size: 0.75rem;
+      line-height: 1.4;
+    }
+
+    .hint-small {
+      font-size: 0.73rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .angle-panel {
+      position: absolute;
+      bottom: 58px;
+      left: 8px;
+      right: 8px;
+      background: var(--card);
+      border: 1.5px solid var(--accent);
+      border-radius: 12px;
+      padding: 10px;
+      box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.15);
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 25;
+      max-height: 45vh;
+      overflow-y: auto;
+    }
+
+    .ap-title {
+      font-weight: 700;
+      font-size: 0.78rem;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+    }
+
+    .angle-panel label {
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: var(--ink);
+    }
+
+    .angle-panel select, .angle-panel input {
+      width: 155px;
+    }
+
+    .text-modal {
+      position: fixed;
+      top: 14% !important;
+      left: 50% !important;
+      transform: translateX(-50%);
+      width: calc(100% - 24px);
+      max-width: 360px;
+      background: var(--card);
+      border: 2px solid var(--accent);
+      border-radius: 12px;
+      padding: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 40;
+    }
+
+    .sym-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .sym-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .sym-bar button {
+      padding: 5px 8px;
+      font-size: 0.88rem;
+      background: var(--paper);
+      min-width: 28px;
+    }
+
+    .sub-lbl {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .text-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .text-row input {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--paper);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 16px;
+      outline: none;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-row">
+      <div class="brand">◈ DRAFT CAD</div>
+      <div class="actions">
+        <button id="finish-poly-btn" style="display:none; background:#3b7a57; color:#fff;" onclick="finishPoly()">✔ Готово</button>
+        <button onclick="document.getElementById('right-panel').classList.toggle('open')">📑 Слои / Замер</button>
+        <button onclick="undo()">↩ Отмена</button>
+        <button onclick="rotateSelected()">↻ 90°</button>
+        <button onclick="mirrorSelected()">⇄ Зеркало</button>
+        <button onclick="saveJSON()">💾 JSON</button>
+        <button onclick="document.getElementById('json-file').click()">📂 Открыть</button>
+        <input type="file" id="json-file" accept=".json" style="display:none" onchange="loadJSON(event)" />
+        <button id="stamp-btn" class="active" onclick="toggleStamp()">📋 Штамп</button>
+        <button onclick="exportPNG()">📥 PNG</button>
+        <button onclick="clearSheet()">Очистить</button>
+      </div>
+    </div>
+
+    <div class="top-row">
+      <div class="prop-group">
+        <label>Линия:
+          <select onchange="curStyle.dash = this.value">
+            <option value="solid">Сплошная</option>
+            <option value="dashed">Штриховая</option>
+            <option value="center">Осевая</option>
+          </select>
+        </label>
+        <label>Толщина:
+          <select onchange="curStyle.width = +this.value">
+            <option value="1">0.25 мм</option>
+            <option value="2" selected>0.5 мм</option>
+            <option value="3.5">0.8 мм</option>
+          </select>
+        </label>
+        <label>Цвет:
+          <input type="color" value="#2c302e" onchange="curStyle.color = this.value" />
+        </label>
+        <label>Шрифт:
+          <input type="number" value="16" min="10" max="48" style="width:52px" onchange="curStyle.fontSize = +this.value" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <div class="canvas-wrap">
+      <canvas id="cad-canvas"></canvas>
+
+      <div class="floating-status">
+        <div class="status-row">
+          <div class="toggles">
+            <button class="mini active" onclick="toggleOpt('snapGrid', this)">⊞ Сетка</button>
+            <button class="mini active" onclick="toggleOpt('snapObj', this)">⌖ Магнит</button>
+            <button class="mini" onclick="toggleOpt('ortho', this)">∟ Орто (90°)</button>
+          </div>
+          <div class="coords" id="coords-readout">X: 0 мм | Y: 0 мм | 100%</div>
+        </div>
+        <div class="hint-banner" id="tool-hint">Кликни по элементу для выделения или переноса</div>
+      </div>
+
+      <aside class="right-panel" id="right-panel">
+        <div class="rp-section">
+          <div class="rp-head">
+            <span>📑 Слои чертежа</span>
+            <div>
+              <button class="mini" onclick="addLayer()">+ Слой</button>
+              <button class="mini" onclick="document.getElementById('right-panel').classList.remove('open')">✕</button>
+            </div>
+          </div>
+          <div class="layers-list" id="layers-list"></div>
+        </div>
+
+        <div class="rp-section">
+          <div class="rp-head">
+            <span>📐 Замер контура</span>
+            <button class="mini" onclick="resetAreaSelection()">Сброс</button>
+          </div>
+          <div class="measure-box" id="measure-box">Выбери «Площадь/Перим.» и кликай по сторонам замкнутого контура.</div>
+        </div>
+
+        <div class="rp-section">
+          <div class="rp-head"><span>🔗 Параметрика</span></div>
+          <div class="hint-small">Двойной тап по точке или углу переименует их. При перетаскивании точки привязанные фигуры перестроятся.</div>
+        </div>
+      </aside>
+
+      <div class="angle-panel" id="angle-panel">
+        <div class="ap-title">Параметры угла / штрихов / касательной</div>
+        <label>Дужка / Штрих:
+          <select onchange="angleCfg.arcs = this.value">
+            <option value="1">1 дужка / 1 штрих</option>
+            <option value="2">2 дужки / 2 штриха</option>
+            <option value="3">3 дужки / 3 штриха</option>
+            <option value="tick">Дуга со штрихом / Волна</option>
+            <option value="right">Прямой угол (90°)</option>
+          </select>
+        </label>
+        <label>Подпись угла:
+          <select id="ang-mode" onchange="angleCfg.mode = this.value">
+            <option value="deg">Градусы (45.0°)</option>
+            <option value="greek">Буква (α, β, γ...)</option>
+            <option value="both">Буква + градусы</option>
+            <option value="custom">Свой текст (90°-α...)</option>
+            <option value="none">Без подписи</option>
+          </select>
+        </label>
+        <div class="sym-bar">
+          <button onclick="insAngleSym('α')">α</button>
+          <button onclick="insAngleSym('β')">β</button>
+          <button onclick="insAngleSym('γ')">γ</button>
+          <button onclick="insAngleSym('φ')">φ</button>
+          <button onclick="insAngleSym('°')">°</button>
+          <button onclick="insAngleSym('90°-α')">90°-α</button>
+          <input type="text" id="ang-custom-text" placeholder="Своя подпись" style="width:110px; padding:4px;" oninput="angleCfg.customText=this.value; angleCfg.mode='custom'; document.getElementById('ang-mode').value='custom';" />
+        </div>
+        <label>Буква:
+          <select onchange="angleCfg.greek = this.value">
+            <option value="α">α</option>
+            <option value="β">β</option>
+            <option value="γ">γ</option>
+            <option value="δ">δ</option>
+            <option value="φ">φ</option>
+            <option value="ω">ω</option>
+          </select>
+        </label>
+        <label>Задать угол (°):
+          <input type="number" value="45" onchange="angleCfg.customDeg = +this.value" />
+        </label>
+        <label>Тип / Направл.:
+          <select onchange="angleCfg.dir = +this.value">
+            <option value="-1">↺ Против час. / Внешн.</option>
+            <option value="1">↻ По час. / Внутр.</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <nav class="toolbar">
+      <button class="tool active" data-tool="select" onclick="selectTool('select')">↖ Выбор / Двиг.</button>
+      <button class="tool" data-tool="trim" onclick="selectTool('trim')">✂ Усечь</button>
+      <button class="tool" data-tool="point" onclick="selectTool('point')">• Точка (имя)</button>
+      <button class="tool" data-tool="line" onclick="selectTool('line')">╱ Отрезок</button>
+      <button class="tool" data-tool="infline" onclick="selectTool('infline')">⇿ Прямая</button>
+      <button class="tool" data-tool="poly" onclick="selectTool('poly')">⌇ Полилиния</button>
+      <button class="tool" data-tool="rect" onclick="selectTool('rect')">▭ Прямоуг.</button>
+      <button class="tool" data-tool="circle" onclick="selectTool('circle')">◯ Окружность</button>
+      <button class="tool" data-tool="circle3" onclick="selectTool('circle3')">◎ Окружн. (3 т.)</button>
+      <button class="tool" data-tool="arc" onclick="selectTool('arc')">◠ Дуга (3 т.)</button>
+      <button class="tool" data-tool="parallel" onclick="selectTool('parallel')">∥ Параллельн.</button>
+      <button class="tool" data-tool="perpTo" onclick="selectTool('perpTo')">⟘ Перп. к точке</button>
+      <button class="tool" data-tool="perpFrom" onclick="selectTool('perpFrom')">⟙ Перп. от точки</button>
+      <button class="tool" data-tool="perp" onclick="selectTool('perp')">⊥ Ср. перпенд.</button>
+      <button class="tool" data-tool="bisector" onclick="selectTool('bisector')">⦠ Биссектриса</button>
+      <button class="tool" data-tool="tangent" onclick="selectTool('tangent')">⊘ Касательная</button>
+      <button class="tool" data-tool="biTangent" onclick="selectTool('biTangent')">⚭ Общ. касат.</button>
+      <button class="tool" data-tool="fixedAngle" onclick="selectTool('fixedAngle')">📐 Угол (задать °)</button>
+      <button class="tool" data-tool="arrow" onclick="selectTool('arrow')">↗ Выноска</button>
+      <button class="tool" data-tool="dim" onclick="selectTool('dim')">↔ Размер (мм)</button>
+      <button class="tool" data-tool="angle" onclick="selectTool('angle')">∠ Угол (°)</button>
+      <button class="tool" data-tool="eqMark" onclick="selectTool('eqMark')">⫼ Равн. отрезки</button>
+      <button class="tool" data-tool="area" onclick="selectTool('area')">📐 Площадь/Перим.</button>
+      <button class="tool" data-tool="text" onclick="selectTool('text')">T Текст / Символы</button>
+      <button class="tool" data-tool="erase" onclick="selectTool('erase')">⌫ Ластик</button>
+    </nav>
+  </div>
+  <div class="text-modal" id="text-modal">
+    <div class="sym-title" id="modal-title">Надпись / Имя точки</div>
+    <div class="sym-bar">
+      <button onclick="insSym('△')">△</button>
+      <button onclick="insSym('∠')">∠</button>
+      <button onclick="insSym('⌒')">⌒</button>
+      <button onclick="insSym('⊙')">⊙</button>
+      <button onclick="insSym('⊥')">⊥</button>
+      <button onclick="insSym('∥')">∥</button>
+      <button onclick="insSym('≅')">≅</button>
+      <button onclick="insSym('∼')">∼</button>
+      <button onclick="insSym('°')">°</button>
+      <button onclick="insSym('′')">′</button>
+    </div>
+    <div class="sym-bar">
+      <button onclick="insSym('α')">α</button>
+      <button onclick="insSym('β')">β</button>
+      <button onclick="insSym('γ')">γ</button>
+      <button onclick="insSym('δ')">δ</button>
+      <button onclick="insSym('φ')">φ</button>
+      <button onclick="insSym('ω')">ω</button>
+      <button onclick="insSym('π')">π</button>
+      <button onclick="insSym('λ')">λ</button>
+      <button onclick="insSym('μ')">μ</button>
+    </div>
+    <div class="sym-bar">
+      <span class="sub-lbl">Индекс:</span>
+      <button onclick="insSym('₀')">₀</button>
+      <button onclick="insSym('₁')">₁</button>
+      <button onclick="insSym('₂')">₂</button>
+      <button onclick="insSym('₃')">₃</button>
+      <button onclick="insSym('₄')">₄</button>
+      <button onclick="insSym('₅')">₅</button>
+    </div>
+    <div class="text-row">
+      <input type="text" id="text-input" placeholder="Текст или имя (A, B₁, α)..." />
+      <button onclick="confirmText()">ОК</button>
+      <button onclick="closeText()">✕</button>
+    </div>
+  </div>
+
+  <!-- Подключение ваших оригинальных файлов логики -->
+  <script src="cad.js"></script>
+  <script src="tools.js"></script>
+
+  <!-- Мобильный патч: двойной тап пальцем для переименования точек и углов -->
+  <script>
+    let lastTapTime = 0;
+    let lastTapPos = { x: 0, y: 0 };
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        const now = Date.now();
+        const t = e.touches[0];
+        const dist = Math.hypot(t.clientX - lastTapPos.x, t.clientY - lastTapPos.y);
+
+        if (now - lastTapTime < 320 && dist < 25) {
+          const r = canvas.getBoundingClientRect();
+          const sx = t.clientX - r.left;
+          const sy = t.clientY - r.top;
+          const w = screenToWorld(sx, sy);
+          const idx = hitTest(w.x, w.y);
+
+          if (idx !== -1 && !isLayerLocked(shapes[idx].layer)) {
+            if (shapes[idx].type === 'point') {
+              openInputModal(sx, sy, shapes[idx].label || '', 'Переименовать точку', val => {
+                saveHistory();
+                shapes[idx].label = val;
+                render();
+              });
+            } else if (shapes[idx].type === 'angle') {
+              const cfg = shapes[idx].angleCfg || { arcs: '1', mode: 'deg', greek: 'α', customText: '' };
+              openInputModal(sx, sy, cfg.customText || '', 'Подпись угла (напр. 90°-α)', val => {
+                saveHistory();
+                if (val) {
+                  cfg.customText = val;
+                  cfg.mode = 'custom';
+                } else {
+                  cfg.mode = 'deg';
+                }
+                shapes[idx].angleCfg = cfg;
+                render();
+              });
+            }
+          }
+        }
+        lastTapTime = now;
+        lastTapPos = { x: t.clientX, y: t.clientY };
+      }
+    }, { passive: true });
+  </script>
+</body>
+</html>
