@@ -2,6 +2,7 @@ let activeTool = 'select';
 let moveStart = null, pendingModalAction = null;
 let constructPts = new Array();
 
+const activePointers = new Map();
 let isPinching = false;
 let pinchStartDist = 0, pinchStartZoom = 1, pinchStartCam = { x: 0, y: 0 }, pinchCenter = { x: 0, y: 0 };
 let lastTapTime = 0, lastTapPos = { x: 0, y: 0 };
@@ -33,8 +34,11 @@ const toolHints = {
   erase: 'Тапни по элементу, чтобы удалить его'
 };
 
-document.querySelectorAll('.toolbar .tool').forEach(btn => {
-  btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.toolbar .tool');
+  if (btn && btn.dataset.tool) {
+    selectTool(btn.dataset.tool);
+  }
 });
 
 function updatePolyBtn() {
@@ -59,7 +63,8 @@ function selectTool(t) {
   activeTool = t; draftShape = null; constructPts = new Array();
   if (t !== 'area') areaSubSegments = new Array();
   document.querySelectorAll('.toolbar .tool').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
-  document.getElementById('tool-hint').textContent = toolHints[t] || '';
+  const hintEl = document.getElementById('tool-hint');
+  if (hintEl) hintEl.textContent = toolHints[t] || '';
   const angPanel = document.getElementById('angle-panel');
   if (angPanel) angPanel.style.display = new Array('angle', 'fixedAngle', 'tangent', 'biTangent').includes(t) ? 'flex' : 'none';
   updatePolyBtn();
@@ -74,6 +79,7 @@ function resetAreaSelection() {
 
 function insSym(sym) {
   const inp = document.getElementById('text-input');
+  if (!inp) return;
   const start = inp.selectionStart || inp.value.length;
   inp.value = inp.value.slice(0, start) + sym + inp.value.slice(start);
   inp.focus();
@@ -100,7 +106,7 @@ function trimAtPoint(wx, wy) {
     if (other.type === 'circle') {
       const r = Math.hypot(other.x2 - other.x1, other.y2 - other.y1);
       intersectSegCircle(targetSeg, other.x1, other.y1, r).forEach(hit => { if (hit.t > 1e-4 && hit.t < 1 - 1e-4) ts.push(hit.t); });
-    } else if (other.type === 'circle3' && other.pts.length === 3) {
+    } else if (other.type === 'circle3' && other.pts && other.pts.length === 3) {
       const c = circleFrom3Points(other.pts.at(0), other.pts.at(1), other.pts.at(2));
       if (c) intersectSegCircle(targetSeg, c.cx, c.cy, c.r).forEach(hit => { if (hit.t > 1e-4 && hit.t < 1 - 1e-4) ts.push(hit.t); });
     }
@@ -165,7 +171,7 @@ function mirrorSelected() {
 }
 
 function hitTest(wx, wy) {
-  const tol = 18 / cam.zoom;
+  const tol = 20 / cam.zoom;
   const distToSeg = (px, py, x1, y1, x2, y2) => {
     const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
     if (l2 === 0) return Math.hypot(px - x1, py - y1);
@@ -186,7 +192,7 @@ function hitTest(wx, wy) {
       if (wx >= minX - tol && wx <= maxX + tol && wy >= minY - tol && wy <= maxY + tol) return i;
     } else if (s.type === 'circle') {
       if (Math.abs(Math.hypot(wx - s.x1, wy - s.y1) - Math.hypot(s.x2 - s.x1, s.y2 - s.y1)) < tol) return i;
-    } else if (s.type === 'circle3' && s.pts.length === 3) {
+    } else if (s.type === 'circle3' && s.pts && s.pts.length === 3) {
       const c = circleFrom3Points(s.pts.at(0), s.pts.at(1), s.pts.at(2));
       if (c && Math.abs(Math.hypot(wx - c.cx, wy - c.cy) - c.r) < tol) return i;
     } else if (s.pts) {
@@ -240,30 +246,21 @@ function handleSingleTapDown(sx, sy) {
 
   const pt = getSnappedPoint(sx, sy);
 
-  if (activeTool === 'trim') {
-    const wRaw = screenToWorld(sx, sy);
-    trimAtPoint(wRaw.x, wRaw.y);
-    return;
-  }
+  if (activeTool === 'trim') { trimAtPoint(screenToWorld(sx, sy).x, screenToWorld(sx, sy).y); return; }
   if (activeTool === 'erase') {
     const wRaw = screenToWorld(sx, sy), idx = hitTest(wRaw.x, wRaw.y);
     if (idx !== -1 && !isLayerLocked(shapes.at(idx).layer)) {
-      saveHistory();
-      shapes.splice(idx, 1);
-      render();
-      autoSaveProject();
+      saveHistory(); shapes.splice(idx, 1); render(); autoSaveProject();
     }
     return;
   }
   if (activeTool === 'area') {
-    const wRaw = screenToWorld(sx, sy);
-    const sub = extractSubSegmentAt(wRaw.x, wRaw.y);
+    const wRaw = screenToWorld(sx, sy), sub = extractSubSegmentAt(wRaw.x, wRaw.y);
     if (sub) {
       const existsIdx = areaSubSegments.findIndex(s => Math.hypot(s.x1 - sub.x1, s.y1 - sub.y1) < 1 && Math.hypot(s.x2 - sub.x2, s.y2 - sub.y2) < 1);
       if (existsIdx !== -1) areaSubSegments.splice(existsIdx, 1);
       else areaSubSegments.push(sub);
-      updateAreaMeasureBox();
-      render();
+      updateAreaMeasureBox(); render();
     }
     return;
   }
@@ -272,16 +269,10 @@ function handleSingleTapDown(sx, sy) {
     openInputModal(sx, sy, defaultLabel, 'Имя новой точки', val => {
       saveHistory();
       shapes.push({
-        type: 'point',
-        id: 'pt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        label: val,
-        layer: activeLayerId,
-        x1: pt.x,
-        y1: pt.y,
-        style: { ...curStyle }
+        type: 'point', id: 'pt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        label: val, layer: activeLayerId, x1: pt.x, y1: pt.y, style: { ...curStyle }
       });
-      render();
-      autoSaveProject();
+      render(); autoSaveProject();
     });
     return;
   }
@@ -290,8 +281,7 @@ function handleSingleTapDown(sx, sy) {
       if (val) {
         saveHistory();
         shapes.push({ type: 'text', layer: activeLayerId, x1: pt.x, y1: pt.y, text: val, style: { ...curStyle } });
-        render();
-        autoSaveProject();
+        render(); autoSaveProject();
       }
     });
     return;
@@ -302,34 +292,25 @@ function handleSingleTapConstruct(sx, sy, pt) {
   if (activeTool === 'tangent') {
     if (!constructPts.length) {
       const wRaw = screenToWorld(sx, sy), c = findCircleNear(wRaw.x, wRaw.y);
-      if (c) {
-        constructPts.push(c);
-        document.getElementById('tool-hint').textContent = 'Теперь укажи точку касания';
-      }
+      if (c) { constructPts.push(c); document.getElementById('tool-hint').textContent = 'Теперь укажи точку касания'; }
     } else {
       const built = buildTangentLine(constructPts.at(0), pt, { ...curStyle }, angleCfg.dir);
       if (built) { saveHistory(); built.layer = activeLayerId; shapes.push(built); autoSaveProject(); }
-      constructPts = new Array();
-      draftShape = null;
-      document.getElementById('tool-hint').textContent = toolHints.tangent;
+      constructPts = new Array(); draftShape = null; document.getElementById('tool-hint').textContent = toolHints.tangent;
     }
-    render();
-    return;
+    render(); return;
   }
   if (activeTool === 'biTangent') {
     const wRaw = screenToWorld(sx, sy), c = findCircleNear(wRaw.x, wRaw.y);
     if (!c) return;
     constructPts.push(c);
-    if (constructPts.length === 1) {
-      document.getElementById('tool-hint').textContent = 'Теперь тапни по второй окружности';
-    } else {
+    if (constructPts.length === 1) document.getElementById('tool-hint').textContent = 'Теперь тапни по второй окружности';
+    else {
       const built = buildBiTangentLine(constructPts.at(0), constructPts.at(1), { ...curStyle }, angleCfg.dir);
       if (built) { saveHistory(); built.layer = activeLayerId; shapes.push(built); autoSaveProject(); }
-      constructPts = new Array();
-      document.getElementById('tool-hint').textContent = toolHints.biTangent;
+      constructPts = new Array(); document.getElementById('tool-hint').textContent = toolHints.biTangent;
     }
-    render();
-    return;
+    render(); return;
   }
   if (INF_TOOLS_2PT.includes(activeTool) || INF_TOOLS_3PT.includes(activeTool)) {
     const needed = INF_TOOLS_2PT.includes(activeTool) ? 2 : 3;
@@ -340,79 +321,43 @@ function handleSingleTapConstruct(sx, sy, pt) {
     } else {
       const built = buildConstructedLine(activeTool, constructPts, { ...curStyle }, { ...angleCfg });
       if (built) {
-        saveHistory();
-        built.layer = activeLayerId;
-        built.constructTool = activeTool;
-        built.constructCfg = { ...angleCfg };
-        built.rawConstructPts = constructPts.map(p => ({ x: p.x, y: p.y }));
-        built.refs = { cPts: constructPts.map(p => p.ptId || null) };
-        shapes.push(built);
-        autoSaveProject();
+        saveHistory(); built.layer = activeLayerId; built.constructTool = activeTool; built.constructCfg = { ...angleCfg };
+        built.rawConstructPts = constructPts.map(p => ({ x: p.x, y: p.y })); built.refs = { cPts: constructPts.map(p => p.ptId || null) };
+        shapes.push(built); autoSaveProject();
       }
-      constructPts = new Array();
-      draftShape = null;
+      constructPts = new Array(); draftShape = null;
     }
-    render();
-    return;
+    render(); return;
   }
   if (activeTool === 'poly') {
     if (!draftShape) {
-      draftShape = {
-        type: 'poly',
-        layer: activeLayerId,
-        pts: new Array({ x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }),
-        refs: { pts: new Array(pt.ptId || null, null) },
-        style: { ...curStyle }
-      };
+      draftShape = { type: 'poly', layer: activeLayerId, pts: new Array({ x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }), refs: { pts: new Array(pt.ptId || null, null) }, style: { ...curStyle } };
     } else {
       const last = draftShape.pts.length - 1;
-      draftShape.pts.splice(last, 1, { x: pt.x, y: pt.y });
-      draftShape.refs.pts.splice(last, 1, pt.ptId || null);
-      draftShape.pts.push({ x: pt.x, y: pt.y });
-      draftShape.refs.pts.push(null);
+      draftShape.pts.splice(last, 1, { x: pt.x, y: pt.y }); draftShape.refs.pts.splice(last, 1, pt.ptId || null);
+      draftShape.pts.push({ x: pt.x, y: pt.y }); draftShape.refs.pts.push(null);
     }
-    updatePolyBtn();
-    render();
-    return;
+    updatePolyBtn(); render(); return;
   }
   if (SHAPE_3PT.includes(activeTool)) {
     const extra = activeTool === 'angle' ? { angleCfg: { ...angleCfg } } : {};
     if (!draftShape) {
-      draftShape = {
-        type: activeTool,
-        layer: activeLayerId,
-        pts: new Array({ x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }),
-        refs: { pts: new Array(pt.ptId || null, null) },
-        style: { ...curStyle },
-        ...extra
-      };
+      draftShape = { type: activeTool, layer: activeLayerId, pts: new Array({ x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }), refs: { pts: new Array(pt.ptId || null, null) }, style: { ...curStyle }, ...extra };
     } else if (draftShape.pts.length === 2) {
-      draftShape.pts.splice(1, 1, { x: pt.x, y: pt.y });
-      draftShape.refs.pts.splice(1, 1, pt.ptId || null);
-      draftShape.pts.push({ x: pt.x, y: pt.y });
-      draftShape.refs.pts.push(null);
+      draftShape.pts.splice(1, 1, { x: pt.x, y: pt.y }); draftShape.refs.pts.splice(1, 1, pt.ptId || null);
+      draftShape.pts.push({ x: pt.x, y: pt.y }); draftShape.refs.pts.push(null);
     } else {
-      draftShape.pts.splice(2, 1, { x: pt.x, y: pt.y });
-      draftShape.refs.pts.splice(2, 1, pt.ptId || null);
-      saveHistory();
-      shapes.push(draftShape);
-      draftShape = null;
-      autoSaveProject();
+      draftShape.pts.splice(2, 1, { x: pt.x, y: pt.y }); draftShape.refs.pts.splice(2, 1, pt.ptId || null);
+      saveHistory(); shapes.push(draftShape); draftShape = null; autoSaveProject();
     }
-    render();
-    return;
+    render(); return;
   }
   if (!draftShape) {
     draftShape = { type: activeTool, layer: activeLayerId, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, refs: { p1: pt.ptId || null, p2: null }, style: { ...curStyle } };
   } else {
     const endPt = getSnappedPoint(sx, sy, { x: draftShape.x1, y: draftShape.y1 });
-    draftShape.x2 = endPt.x;
-    draftShape.y2 = endPt.y;
-    draftShape.refs.p2 = endPt.ptId || null;
-    saveHistory();
-    shapes.push(draftShape);
-    draftShape = null;
-    autoSaveProject();
+    draftShape.x2 = endPt.x; draftShape.y2 = endPt.y; draftShape.refs.p2 = endPt.ptId || null;
+    saveHistory(); shapes.push(draftShape); draftShape = null; autoSaveProject();
   }
   render();
 }
@@ -422,12 +367,11 @@ function handleSingleTouchMove(sx, sy) {
     : draftShape && (draftShape.x1 !== undefined ? { x: draftShape.x1, y: draftShape.y1 } : draftShape.pts.at(-2));
   const pt = getSnappedPoint(sx, sy, anchor);
 
-  document.getElementById('coords-readout').textContent =
-    `X: ${Math.round((pt.x / GRID_STEP) * 10)} мм | Y: ${Math.round((-pt.y / GRID_STEP) * 10)} мм | Масштаб: ${Math.round(cam.zoom * 100)}%`;
+  const coordsEl = document.getElementById('coords-readout');
+  if (coordsEl) coordsEl.textContent = `X: ${Math.round((pt.x / GRID_STEP) * 10)} мм | Y: ${Math.round((-pt.y / GRID_STEP) * 10)} мм | Масштаб: ${Math.round(cam.zoom * 100)}%`;
 
   if (activeTool === 'select' && moveStart && selectedIdx !== -1) {
-    const wRaw = screenToWorld(sx, sy);
-    const selShape = shapes.at(selectedIdx);
+    const wRaw = screenToWorld(sx, sy), selShape = shapes.at(selectedIdx);
     const targetPt = selShape.type === 'point'
       ? (opts.snapGrid ? { x: Math.round(wRaw.x / GRID_STEP) * GRID_STEP, y: Math.round(wRaw.y / GRID_STEP) * GRID_STEP } : wRaw)
       : pt;
@@ -436,15 +380,12 @@ function handleSingleTouchMove(sx, sy) {
     else { selShape.x1 += dx; selShape.y1 += dy; if (selShape.x2 !== undefined) { selShape.x2 += dx; selShape.y2 += dy; } }
     if (selShape.auxPts) selShape.auxPts.forEach(p => { p.x += dx; p.y += dy; });
     if (selShape.rightMark) { selShape.rightMark.vx += dx; selShape.rightMark.vy += dy; }
-    moveStart = targetPt;
-    render();
-    return;
+    moveStart = targetPt; render(); return;
   }
   if (activeTool === 'tangent' && constructPts.length === 1) {
     draftShape = buildTangentLine(constructPts.at(0), pt, { ...curStyle }, angleCfg.dir);
     if (draftShape) draftShape.layer = activeLayerId;
-    render();
-    return;
+    render(); return;
   }
   if (constructPts.length > 0 && activeTool !== 'biTangent') {
     const needed = INF_TOOLS_2PT.includes(activeTool) ? 2 : 3;
@@ -452,8 +393,7 @@ function handleSingleTouchMove(sx, sy) {
       draftShape = buildConstructedLine(activeTool, constructPts.concat(new Array(pt)), { ...curStyle }, { ...angleCfg });
       if (draftShape) draftShape.layer = activeLayerId;
     } else if (draftShape) { draftShape.x2 = pt.x; draftShape.y2 = pt.y; }
-    render();
-    return;
+    render(); return;
   }
   if (draftShape) {
     if (draftShape.type === 'poly' || SHAPE_3PT.includes(draftShape.type)) draftShape.pts.splice(-1, 1, { x: pt.x, y: pt.y });
@@ -461,74 +401,71 @@ function handleSingleTouchMove(sx, sy) {
   }
   render();
 }
-canvas.addEventListener('touchstart', e => {
-  e.preventDefault();
-  const rect = canvas.getBoundingClientRect();
 
-  if (e.touches.length === 2) {
+canvas.style.touchAction = 'none';
+
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  const rect = canvas.getBoundingClientRect();
+  activePointers.set(e.pointerId, { x: e.clientX - rect.left, y: e.clientY - rect.top });
+
+  if (activePointers.size === 2) {
     isPinching = true;
     moveStart = null;
-    const t1 = e.touches.item(0), t2 = e.touches.item(1);
-    pinchStartDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+    const pts = Array.from(activePointers.values());
+    const t1 = pts.at(0), t2 = pts.at(1);
+    pinchStartDist = Math.hypot(t2.x - t1.x, t2.y - t1.y) || 1;
     pinchStartZoom = cam.zoom;
     pinchStartCam = { x: cam.x, y: cam.y };
-    pinchCenter = {
-      x: (t1.clientX + t2.clientX) / 2 - rect.left,
-      y: (t1.clientY + t2.clientY) / 2 - rect.top
-    };
+    pinchCenter = { x: (t1.x + t2.x) / 2, y: (t1.y + t2.y) / 2 };
     return;
   }
 
-  if (e.touches.length === 1 && !isPinching) {
-    const t0 = e.touches.item(0);
-    const sx = t0.clientX - rect.left;
-    const sy = t0.clientY - rect.top;
-    handleSingleTapDown(sx, sy);
+  if (activePointers.size === 1 && !isPinching) {
+    handleSingleTapDown(e.clientX - rect.left, e.clientY - rect.top);
   }
-}, { passive: false });
+});
 
-canvas.addEventListener('touchmove', e => {
+canvas.addEventListener('pointermove', e => {
+  if (!activePointers.has(e.pointerId)) return;
   e.preventDefault();
   const rect = canvas.getBoundingClientRect();
+  activePointers.set(e.pointerId, { x: e.clientX - rect.left, y: e.clientY - rect.top });
 
-  if (e.touches.length === 2 && isPinching) {
-    const t1 = e.touches.item(0), t2 = e.touches.item(1);
-    const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
-    const curCenter = {
-      x: (t1.clientX + t2.clientX) / 2 - rect.left,
-      y: (t1.clientY + t2.clientY) / 2 - rect.top
-    };
+  if (activePointers.size === 2 && isPinching) {
+    const pts = Array.from(activePointers.values());
+    const t1 = pts.at(0), t2 = pts.at(1);
+    const dist = Math.hypot(t2.x - t1.x, t2.y - t1.y) || 1;
+    const curCenter = { x: (t1.x + t2.x) / 2, y: (t1.y + t2.y) / 2 };
 
     const newZoom = Math.max(0.25, Math.min(5.0, pinchStartZoom * (dist / pinchStartDist)));
     const scaleRatio = newZoom / pinchStartZoom;
-
     const cxOffset = pinchCenter.x - canvas.width / 2;
     const cyOffset = pinchCenter.y - canvas.height / 2;
 
     cam.zoom = newZoom;
     cam.x = (curCenter.x - pinchCenter.x) + cxOffset - (cxOffset - pinchStartCam.x) * scaleRatio;
     cam.y = (curCenter.y - pinchCenter.y) + cyOffset - (cyOffset - pinchStartCam.y) * scaleRatio;
-
     render();
     return;
   }
 
-  if (e.touches.length === 1 && !isPinching) {
-    const t0 = e.touches.item(0);
-    const sx = t0.clientX - rect.left;
-    const sy = t0.clientY - rect.top;
-    handleSingleTouchMove(sx, sy);
+  if (activePointers.size === 1 && !isPinching) {
+    handleSingleTouchMove(e.clientX - rect.left, e.clientY - rect.top);
   }
-}, { passive: false });
+});
 
-canvas.addEventListener('touchend', e => {
-  e.preventDefault();
-  if (e.touches.length < 2) isPinching = false;
-  if (e.touches.length === 0) {
+function endPointer(e) {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size < 2) isPinching = false;
+  if (activePointers.size === 0) {
     if (moveStart) autoSaveProject();
     moveStart = null;
   }
-}, { passive: false });
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
 
 function openInputModal(sx, sy, defaultVal, titleText, callback) {
   pendingModalAction = callback;
@@ -543,19 +480,12 @@ function confirmText() {
   const modal = document.getElementById('text-modal'), val = document.getElementById('text-input').value.trim();
   modal.style.display = 'none';
   if (pendingModalAction) {
-    const fn = pendingModalAction;
-    pendingModalAction = null;
-    fn(val);
-    autoSaveProject();
+    const fn = pendingModalAction; pendingModalAction = null; fn(val); autoSaveProject();
   }
 }
 
 const textInputEl = document.getElementById('text-input');
-if (textInputEl) {
-  textInputEl.addEventListener('keydown', e => {
-    if (e.key === 'Enter') confirmText();
-  });
-}
+if (textInputEl) textInputEl.addEventListener('keydown', e => { if (e.key === 'Enter') confirmText(); });
 
 function saveJSON() {
   const blob = new Blob([JSON.stringify({ layers, shapes }, null, 2)], { type: 'application/json' });
@@ -574,25 +504,15 @@ function loadJSON(e) {
       saveHistory();
       const data = JSON.parse(ev.target.result);
       if (Array.isArray(data)) shapes = data;
-      else {
-        layers = data.layers || layers;
-        shapes = data.shapes || new Array();
-      }
-      selectedIdx = -1;
-      renderLayersUI();
-      render();
-      autoSaveProject();
-    } catch (err) {
-      alert('Ошибка чтения файла чертежа');
-    }
+      else { layers = data.layers || layers; shapes = data.shapes || new Array(); }
+      selectedIdx = -1; renderLayersUI(); render(); autoSaveProject();
+    } catch (err) { alert('Ошибка чтения файла чертежа'); }
   };
   reader.readAsText(file);
 }
 
 function exportPNG() {
-  selectedIdx = -1;
-  snapIndicator = null;
-  render();
+  selectedIdx = -1; snapIndicator = null; render();
   const link = document.createElement('a');
   link.download = 'drawing-draft.png';
   link.href = canvas.toDataURL('image/png');
